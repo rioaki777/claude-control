@@ -41,6 +41,12 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
   }
 
   terminal(id: string): Terminal | undefined { return this.#terminals.get(id); }
+  /** カードごとの合言葉。hook と `cctl` がどのセッションから来たかを見分ける */
+  issueToken(id: string): string {
+    const token = randomUUID();
+    this.#tokens.set(token, id);
+    return token;
+  }
   cardByToken(token: string): string | null { return this.#tokens.get(token) ?? null; }
 
   #session(id: string): Session {
@@ -99,7 +105,7 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
   }
 
   #launch(id: string, prompt?: string): void {
-    const s = this.#session(id), token = randomUUID();
+    const s = this.#session(id), token = this.issueToken(id);
     const repo = this.board.repos.find(r => r.id === findContainer(this.board, id).repoId)!;
     const unix = (f: string) => f.replaceAll('\\', '/');
     const { args, env } = buildLaunch(s, {
@@ -109,7 +115,6 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
     const [file, ...first] = this.#claude;
     const t = new Terminal({ file, args: [...first, ...args], cwd: repo.path, env, cols: 120, rows: 40 });
     this.#terminals.set(id, t);
-    this.#tokens.set(token, id);
     this.#put({ ...this.#session(id), status: 'idle' });
     void t.exited.then(() => {
       this.#tokens.delete(token);
