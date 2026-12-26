@@ -36,6 +36,8 @@ test('質問と許可の hook は86400秒待つ', () => {
   expect(settings.hooks.PreToolUse[0].matcher).toBe('AskUserQuestion');
 });
 
+test('ほかのセッションからのメッセージを受け取らない', () => expect(settings.crossSessionInbound).toBe('refuse'));
+
 test('失敗したツールも待たせずに知らせる', () =>
   expect(settings.hooks.PostToolUseFailure).toMatchObject([{ hooks: [{ async: true }] }]));
 

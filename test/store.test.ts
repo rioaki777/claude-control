@@ -42,3 +42,10 @@ test('まだ指示のないセッションも stopped で戻る。設定の足�
   expect(loadBoard(dir).settings).toEqual({ ...b.settings, sound: false });
   expect(readFileSync(path.join(dir, 'board.json'), 'utf8')).toContain('"sound":false');
 });
+
+test('保存された会話の ID が引数の形なら、会話なしとして扱う', () => {
+  const r = addRepo(emptyBoard(), { path: '/w/shop', name: 'shop' }), s = addSession(r.board, r.id, { title: 'x' });
+  Object.assign(s.board.sessions[s.id]!, { claudeSessionId: '--allowedTools=Bash', hasConversation: true });
+  writeFileSync(path.join(dir, 'board.json'), JSON.stringify(s.board));
+  expect(loadBoard(dir).sessions[s.id]).toMatchObject({ hasConversation: false });
+});

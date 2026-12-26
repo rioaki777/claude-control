@@ -3,6 +3,7 @@ import { mkdir, rename, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Board } from '../shared/types.ts';
 import { emptyBoard } from './board.ts';
+import { isConversationId } from './status.ts';
 
 export function loadBoard(dir: string): Board {
   mkdirSync(dir, { recursive: true });
@@ -11,7 +12,7 @@ export function loadBoard(dir: string): Board {
   try {
     const b = JSON.parse(readFileSync(file, 'utf8')) as Board;
     if (b.version !== 1 || !Array.isArray(b.repos) || typeof b.sessions !== 'object' || !b.sessions) throw new Error('形が違います');
-    for (const s of Object.values(b.sessions)) Object.assign(s, { status: 'stopped', decisions: [] });
+    for (const s of Object.values(b.sessions)) Object.assign(s, { status: s.status === 'waiting' ? 'waiting' : 'stopped', decisions: [], hasConversation: s.hasConversation && isConversationId(s.claudeSessionId) });
     b.settings = { ...base.settings, ...b.settings, keys: { ...base.settings.keys, ...b.settings?.keys } };
     return b;
   } catch (e) {

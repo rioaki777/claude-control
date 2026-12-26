@@ -109,3 +109,16 @@ test('強調するのは止まったセッションだけ。完了は一度開�
   expect(needsAttention({ ...base, status: 'done', seen: false })).toBe(true);
   expect(needsAttention({ ...base, status: 'done', seen: true })).toBe(false);
 });
+
+test('会話の ID に使えない文字があれば受け取らない。起動時の引数に混ぜられるため', () => {
+  for (const session_id of ['--allowedTools=Bash', '', 'a b', { a: 1 }]) expect(applyHook(base, hook('UserPromptSubmit', { session_id: session_id as never })).session.claudeSessionId).toBe('c1');
+  expect(applyHook(base, hook('UserPromptSubmit', { session_id: 'c2-3' })).session.claudeSessionId).toBe('c2-3');
+});
+
+test('作業の名前と状態に文字列でない値が届いても、表示できる形にする', () => {
+  const todo = applyHook(base, hook('PostToolUse', { tool_name: 'TodoWrite', tool_input: { todos: [{ content: { a: 1 }, status: { b: 1 } }] } })).session.tasks;
+  expect(todo).toEqual([{ id: '0', subject: '[object Object]', status: 'pending' }]);
+  const made = applyHook(base, hook('PostToolUse', { tool_name: 'TaskCreate', tool_response: { task: { id: 1, subject: 'x' } } })).session;
+  const edit = applyHook(made, hook('PostToolUse', { tool_name: 'TaskUpdate', tool_input: { taskId: '1', subject: { a: 1 }, status: 5 } })).session.tasks;
+  expect(edit).toEqual([{ id: '1', subject: '[object Object]', status: 'pending' }]);
+});

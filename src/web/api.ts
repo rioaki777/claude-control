@@ -4,7 +4,7 @@ import type { Board } from '../shared/types.ts';
 
 type Listener = (m: ServerMsg | { type: 'open' }) => void;
 const listeners = new Set<Listener>(), watchers = new Set<() => void>();
-let state: { board: Board | null; online: boolean } = { board: null, online: true };
+let state: { board: Board | null; online: boolean; replaced: boolean } = { board: null, online: true, replaced: false };
 let ws: WebSocket;
 
 const set = (next: Partial<typeof state>) => { state = { ...state, ...next }; for (const f of watchers) f(); };
@@ -17,7 +17,9 @@ function connect(): void {
     if (m.type === 'board') set({ board: m.board });
     for (const f of listeners) f(m);
   };
-  ws.onclose = () => { set({ online: false }); setTimeout(connect, 1000); };
+  ws.onclose = e => {
+    if (e.code === 4001) return set({ board: null, replaced: true });
+    set({ online: false }); setTimeout(connect, 1000); };
 }
 connect();
 
@@ -29,6 +31,7 @@ export const socket = {
 
 const useApp = () => useSyncExternalStore(f => { watchers.add(f); return () => watchers.delete(f); }, () => state);
 export const useBoard = (): Board | null => useApp().board;
+export const useReplaced = (): boolean => useApp().replaced;
 export const useOnline = (): boolean => useApp().online;
 
 export async function send(c: Command): Promise<{ id?: string }> {

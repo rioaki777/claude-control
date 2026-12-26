@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState } from 'react';
-import { send, socket, useBoard, useOnline } from './api.ts';
+import { send, socket, useBoard, useOnline, useReplaced } from './api.ts';
 import { Detail, focusDecision } from './Detail.tsx';
 import { Dialogs, type DialogState } from './Dialogs.tsx';
 import { matchKey, nextFocus, nextStopped } from './keys.ts';
@@ -30,7 +30,7 @@ function toggleFocus(): void {
 }
 
 export function App() {
-  const board = useBoard(), online = useOnline(), soundReady = useSoundReady();
+  const board = useBoard(), online = useOnline(), replaced = useReplaced(), soundReady = useSoundReady();
   const [dialog, setDialog] = useState<DialogState | null>(null), [settingsOpen, setSettingsOpen] = useState(false);
   const [opened, setOpened] = useState<string | null>(null), last = useRef<string | null>(null);
   const session = opened ? board?.sessions[opened] : undefined;
@@ -74,7 +74,8 @@ export function App() {
     return () => removeEventListener('keydown', onKey, true);
   }, []);
 
-  if (!board) return online ? null : <p role="alert" className="offline">アプリとの接続が切れました。ターミナルで cctl start を実行してください。</p>;
+  if (replaced) return <p role="alert" className="offline">新しい画面でログインしたため、この画面からは操作できません。心当たりがなければ、cctl start を実行したターミナルで Enter を押してください。</p>;
+  if (!board) return online ? null : <p role="alert" className="offline">アプリとの接続が切れました。cctl start を実行したターミナルで Enter を押し、開き直してください。</p>;
   const all = allSessions(board), count = (f: (s: (typeof all)[number]) => boolean) => all.filter(f).length, { sound } = board.settings;
   // 音を出せるようになる前の1回目のクリックは、有効にするためのもの
   const soundClick = () => { if (!sound || soundReady) void send({ type: 'settings', settings: { sound: !sound } }).catch(() => {}); };
@@ -88,7 +89,7 @@ export function App() {
         <SoundButton label={!sound ? '音: オフ' : soundReady ? '音: オン' : '音: クリックで有効になります'} onClick={soundClick} />
         <button className="link" onClick={() => setSettingsOpen(true)}>設定</button>
       </header>
-      {!online && <p role="alert" className="offline">アプリとの接続が切れました。ターミナルで cctl start が動いているかを確かめてください。</p>}
+      {!online && <p role="alert" className="offline">アプリとの接続が切れました。cctl start を実行したターミナルで Enter を押し、開き直してください。</p>}
       {session ? <Detail key={session.id} board={board} s={session} onOpen={open} onBack={() => setOpened(null)} />
         : <Overview board={board} onOpen={open} onDialog={setDialog} />}
       {dialog && <Dialogs key={JSON.stringify(dialog)} state={dialog} board={board} onClose={() => setDialog(null)} onCreated={open} />}

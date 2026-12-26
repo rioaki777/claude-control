@@ -1,6 +1,7 @@
 import { useState, type ReactNode } from 'react';
 import type { Answer, Decision, QuestionItem, Session } from '../shared/types.ts';
 import { send } from './api.ts';
+import { reveal } from './labels.ts';
 
 interface Draft { picked: string[]; free: string }
 /** 書きかけの回答。ほかのセッションを開いている間も残す */
@@ -41,8 +42,8 @@ function One({ d, first, answer }: { d: Decision; first: boolean; answer(a: Answ
   if (d.kind === 'permission')
     return (
       <section className="decision" data-testid="permission">
-        <h3>{d.tool} の実行を許可しますか？</h3>
-        <pre>{d.detail}</pre>
+        <h3>{reveal(d.tool)} の実行を許可しますか？</h3>
+        <pre>{reveal(d.detail)}</pre>
         <div className="row">
           <button className="primary" onClick={() => answer({ kind: 'permission', allow: true })}>許可する</button>
           <button onClick={() => answer({ kind: 'permission', allow: false })}>許可しない</button>

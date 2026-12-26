@@ -1,9 +1,10 @@
 import { useEffect, useRef, useState, type SubmitEvent } from 'react';
+import type { Command } from '../shared/protocol.ts';
 import type { Board, Session } from '../shared/types.ts';
 import { send } from './api.ts';
 import { OverviewText } from './Card.tsx';
 import { Decisions } from './Decisions.tsx';
-import { allSessions, isStopped, leftLabel, STATUS } from './labels.ts';
+import { allSessions, isStopped, leftLabel, reveal, STATUS } from './labels.ts';
 import { Term } from './Term.tsx';
 
 /** 判断項目にフォーカスを置く。読む前に押してしまわないよう、ボタンには置かない。項目がなければ false */
@@ -11,6 +12,28 @@ export function focusDecision(): boolean {
   const e = document.querySelector<HTMLElement>('.decisions');
   e?.focus();
   return !!e;
+}
+
+/** agent が追加したセッション。同じ追加元の分を並べ、指示を読んでから開始できるようにする */
+function Waiting({ board, s, onError }: { board: Board; s: Session; onError(message: string): void }) {
+  const list = allSessions(board).filter(x => x.status === 'waiting' && x.parentId === s.parentId), parent = board.sessions[s.parentId ?? ''];
+  const run = (c: Command) => { send(c).catch((e: Error) => onError(e.message)); };
+  return (
+    <div role="group" aria-label="開始待ち" className="decisions" tabIndex={-1}>
+      <p>{parent ? `「${parent.title}」の Claude が追加しました。` : 'Claude が追加しました。'}開始すると、次の指示で動き始めます。</p>
+      {list.map(x => (
+        <section key={x.id} className="decision">
+          <h3>{reveal(x.title)}</h3>
+          <pre>{reveal(x.prompt ?? '') || '最初の指示はありません'}</pre>
+          <div className="row">
+            <button aria-label={`「${x.title}」を開始`} onClick={() => run({ type: 'start', ids: [x.id] })}>開始</button>
+            <button aria-label={`「${x.title}」を破棄`} onClick={() => run({ type: 'remove', id: x.id })}>破棄</button>
+          </div>
+        </section>
+      ))}
+      {list.length > 1 && <div className="row"><button className="primary" onClick={() => run({ type: 'start', ids: list.map(x => x.id) })}>{list.length}件すべて開始</button></div>}
+    </div>
+  );
 }
 
 function Summary({ s, onError }: { s: Session; onError(message: string): void }) {
@@ -36,7 +59,7 @@ function Summary({ s, onError }: { s: Session; onError(message: string): void })
 
 export function Detail({ board, s, onOpen, onBack }: { board: Board; s: Session; onOpen(id: string): void; onBack(): void }) {
   const [run, setRun] = useState(0), [error, setError] = useState(''), focus = useRef(() => {});
-  const others = allSessions(board).filter(x => x.id !== s.id && isStopped(x)), waiting = s.decisions.some(d => !d.released);
+  const others = allSessions(board).filter(x => x.id !== s.id && isStopped(x)), waiting = s.status === 'waiting' || s.decisions.some(d => !d.released);
 
   // 判断項目があればそこに、なければ端末にフォーカスを置く
   useEffect(() => { if (!waiting || !focusDecision()) focus.current(); }, [run]);
@@ -66,9 +89,10 @@ export function Detail({ board, s, onOpen, onBack }: { board: Board; s: Session;
       {error && <p role="alert" className="offline">{error}</p>}
       <div className="info">
         <Summary s={s} onError={setError} />
+        {s.status === 'waiting' && <Waiting board={board} s={s} onError={setError} />}
         <Decisions s={s} onTerminal={() => focus.current()} onError={setError} />
       </div>
-      <Term id={s.id} run={run} focus={focus} onError={setError} />
+      {s.status !== 'waiting' && <Term id={s.id} run={run} focus={focus} onError={setError} />}
     </main>
   );
 }

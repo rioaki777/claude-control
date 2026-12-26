@@ -82,6 +82,7 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
     return id;
   }
 
+  /** agent からの追加。利用者が開始するまで動かさない */
   addFrom(cardId: string, init: NewSession & { layer?: string[] }): string {
     if (this.#session(cardId).parentId) throw new BoardError('追加されたセッションからは追加できません');
     const children = Object.values(this.board.sessions).filter(s => s.parentId === cardId), limit = this.board.settings.addLimit;
@@ -96,14 +97,24 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
     }
     const near = children.filter(s => findContainer(this.board, s.id).containerId === to).at(-1)?.id ?? cardId;
     const id = this.place(to, { ...init, parentId: cardId }, near);
-    this.#launch(id, init.prompt);
+    this.#put({ ...this.#session(id), status: 'waiting', seen: false, prompt: init.prompt?.trim() ?? '' });
+    this.emit('sound', id, 'attention');
     return id;
+  }
+
+  start(ids: string[]): void {
+    if (ids.some(id => this.#session(id).status !== 'waiting')) throw new BoardError('すでに開始したセッションが含まれています');
+    for (const id of new Set(ids)) {
+      const { prompt, ...s } = this.#session(id);
+      this.#put({ ...s, seen: true });
+      this.#launch(id, prompt);
+    }
   }
 
   open(id: string): void {
     const s = this.#session(id);
     if (!s.seen) this.#put({ ...s, seen: true });
-    if (!this.#terminals.has(id)) this.#launch(id);
+    if (s.status !== 'waiting' && !this.#terminals.has(id)) this.#launch(id);
   }
 
   #launch(id: string, prompt?: string): void {

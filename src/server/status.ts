@@ -21,9 +21,13 @@ export interface Effect { session: Session; sound: Sound | null }
 const quiet = (session: Session): Effect => ({ session, sound: null });
 const halt = (s: Session, status: Status, sound: Sound | null): Effect => ({ session: { ...s, status, seen: false, decisions: [] }, sound });
 
+/** 会話の ID は起動時の引数になる。引数の形をしたものを混ぜさせない */
+export const isConversationId = (x: unknown): x is string => typeof x === 'string' && /^\w[\w-]*$/.test(x);
+const taskStatus = (x: unknown, or: TaskItem['status']) => (x === 'pending' || x === 'in_progress' || x === 'completed' ? x : or);
+
 export function applyHook(s: Session, h: HookInput): Effect {
   if (h.agent_id) return quiet(s);
-  const next: Session = { ...s, claudeSessionId: h.session_id };
+  const next: Session = { ...s, claudeSessionId: isConversationId(h.session_id) ? h.session_id : s.claudeSessionId };
   switch (h.hook_event_name) {
     case 'SessionStart':
       if (h.source === 'compact') return quiet(next);
@@ -62,10 +66,10 @@ function applyTask(tasks: TaskItem[] | null, h: HookInput): TaskItem[] | null {
     if (h.tool_response?.success === false) return tasks;
     const id = String(input.taskId);
     if (input.status === 'deleted') return (tasks ?? []).filter(t => t.id !== id);
-    return (tasks ?? []).map(t => (t.id === id ? { ...t, subject: input.subject ?? t.subject, status: input.status ?? t.status } : t));
+    return (tasks ?? []).map(t => (t.id === id ? { ...t, subject: String(input.subject ?? t.subject), status: taskStatus(input.status, t.status) } : t));
   }
   if (h.tool_name === 'TodoWrite')
-    return ((input.todos ?? []) as { content: string; status: TaskItem['status'] }[]).map((t, i) => ({ id: String(i), subject: t.content, status: t.status }));
+    return ((input.todos ?? []) as { content: string; status: TaskItem['status'] }[]).map((t, i) => ({ id: String(i), subject: String(t.content), status: taskStatus(t.status, 'pending') }));
   return tasks;
 }
 

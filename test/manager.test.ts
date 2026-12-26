@@ -260,3 +260,26 @@ test('作り直しても、保存した盤面から戻る', async () => {
   m = make();
   expect(s(id)).toMatchObject({ title: '検索', purpose: '速くする', status: 'stopped' });
 });
+
+test('agent が追加したセッションは、開いても動かず、開始すると最初の指示で動く', async () => {
+  const sounds: string[] = [];
+  m.on('sound', (id, x) => sounds.push(`${id} ${x}`));
+  const p = card(), a = m.addFrom(p, { title: 'a', purpose: 'p', prompt: '始めて' }), b = m.addFrom(p, { title: 'b', purpose: 'p' });
+  expect(sounds).toEqual([`${a} attention`, `${b} attention`]);
+  m.open(a);
+  expect(s(a)).toMatchObject({ status: 'waiting', prompt: '始めて' });
+  expect(m.terminal(a)).toBeUndefined();
+  m.start([a, b]);
+  expect(s(a)).not.toHaveProperty('prompt');
+  expect([m.terminal(a), m.terminal(b)]).not.toContain(undefined);
+  expect(() => m.start([a])).toThrow('すでに開始');
+});
+
+test('開始待ちは再起動しても残り、破棄すると消える', async () => {
+  const a = m.addFrom(card(), { title: 'a', prompt: '始めて' });
+  await m.shutdown();
+  m = make();
+  expect(s(a)).toMatchObject({ status: 'waiting', prompt: '始めて' });
+  await m.close(a);
+  expect(m.board.sessions[a]).toBeUndefined();
+});

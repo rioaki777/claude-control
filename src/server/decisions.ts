@@ -18,10 +18,10 @@ function split(text: string): { premise: string; ask: string; reason: string } {
 }
 
 function toItem(q: RawQuestion, all: RawQuestion[]): QuestionItem {
-  const s = split(q.question), header = q.header ?? '';
+  const key = String(q.question), s = split(key), header = String(q.header ?? '');
   return {
-    key: q.question, header, premise: s.premise, ask: s.ask || header, reason: s.reason,
-    options: (q.options ?? []).map(o => ({ label: o.label, description: o.description ?? '', recommended: /[（(]\s*(推奨|recommended)\s*[)）]/i.test(o.label) })),
+    key, header, premise: s.premise, ask: s.ask || header, reason: s.reason,
+    options: (q.options ?? []).map(o => ({ label: String(o.label), description: String(o.description ?? ''), recommended: /[（(]\s*(推奨|recommended)\s*[)）]/i.test(String(o.label)) })),
     multiSelect: q.multiSelect ?? false,
     // 回答は質問の文で対応づけるため、同じ文が2つあると区別できない
     answerable: all.filter(x => x.question === q.question).length === 1,
@@ -35,8 +35,10 @@ export function parseDecision(id: string, h: HookInput): Decision | null {
   }
   if (h.hook_event_name !== 'PermissionRequest' || h.tool_name === 'AskUserQuestion') return null;
   if (h.tool_name === 'ExitPlanMode') return { id, kind: 'plan', plan: String(h.tool_input?.plan ?? '') };
-  const command = h.tool_input?.command;
-  return { id, kind: 'permission', tool: h.tool_name ?? '', detail: typeof command === 'string' ? command : JSON.stringify(h.tool_input ?? {}, null, 2) };
+  const { command, ...rest } = h.tool_input ?? {}, json = (x: object) => JSON.stringify(x, null, 2);
+  // 見えない指定を許可させないよう、command のほかの入力も必ず出す
+  const detail = typeof command !== 'string' ? json(h.tool_input ?? {}) : Object.keys(rest).length ? `${command}\n\nほかの指定:\n${json(rest)}` : command;
+  return { id, kind: 'permission', tool: String(h.tool_name ?? ''), detail };
 }
 
 /** hook の標準出力に書く JSON。null は「何も決めない」 */

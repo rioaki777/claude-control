@@ -20,7 +20,7 @@ beforeEach(async () => {
 afterEach(async () => { await m.shutdown(); await server.close(); });
 
 function cctl(args: string[], input = '', e: Record<string, string> = env) {
-  const p = spawn(process.execPath, [path.resolve('src/cli/main.ts'), ...args], { env: { ...process.env, CCTL_URL: '', CCTL_TOKEN: '', ...e } });
+  const p = spawn(process.execPath, [path.resolve('src/cli/main.ts'), ...args], { env: { ...process.env, CLAUDECODE: '', CCTL_URL: '', CCTL_TOKEN: '', ...e } });
   let out = '', err = '';
   p.stdout.on('data', d => { out += d; }); p.stderr.on('data', d => { err += d; });
   p.stdin.end(input);
@@ -70,10 +70,13 @@ test('remaining で残りを登録し、--none で空にする', async () => {
 
 test('add で層を指定して追加し、最初の指示を渡す', async () => {
   const r = await cctl(['add', '--title', '画面', '--purpose', '直す', '--background', '古い', '--layer', '検索/一覧', '--prompt', '始めて']).done;
-  expect(r).toMatchObject({ code: 0, out: expect.stringContaining('「画面」を追加しました') });
+  expect(r).toMatchObject({ code: 0, out: expect.stringContaining('開始するまで動きません') });
   const child = Object.values(m.board.sessions).find(x => x.parentId === id)!;
   expect(child).toMatchObject({ title: '画面', purpose: '直す', background: '古い' });
   expect(m.board.repos[0]!.layers[0]).toMatchObject({ name: '検索', layers: [{ name: '一覧', sessionIds: [child.id] }] });
+  expect(child).toMatchObject({ status: 'waiting', prompt: '始めて' });
+  expect(m.terminal(child.id)).toBeUndefined();
+  m.start([child.id]);
   await until(() => m.board.sessions[child.id]!.status === 'working');
 });
 
@@ -89,4 +92,26 @@ test('アプリの外の add は案内を出し、終了コード 1', async () =
 test('知らない命令と引数には使い方を出す', async () => {
   expect(await cctl(['nothing']).done).toMatchObject({ code: 1, err: expect.stringContaining('使い方') });
   expect(await cctl(['add', '--titel', 'y']).done).toMatchObject({ code: 1, err: expect.stringContaining('--titel') });
+});
+
+test('Claude Code の中では start を断る', async () => {
+  for (const e of [{ CLAUDECODE: '1' }, { CCTL_TOKEN: 'x' }] as Record<string, string>[])
+    expect(await cctl(['start', '--port', '0', '--no-open'], '', e).done).toMatchObject({ code: 1, out: '', err: expect.stringContaining('Claude Code の中からは起動できません') });
+});
+
+test('start は Enter で新しい URL を出し、ログインを知らせる', async () => {
+  const home = mkdtempSync(path.join(tmpdir(), 'cctl-c-'));
+  const p = spawn(process.execPath, [path.resolve('src/cli/main.ts'), 'start', '--port', '0', '--no-open'],
+    { env: { ...process.env, CLAUDECODE: '', CCTL_URL: '', CCTL_TOKEN: '', CCTL_HOME: home, CCTL_CLAUDE: JSON.stringify([process.execPath]) } });
+  let out = '';
+  p.stdout.on('data', d => { out += d; });
+  const urls = () => out.match(/http:\S+login\S+/g) ?? [];
+  await until(() => urls().length === 1);
+  p.stdin.write('\n');
+  await until(() => urls().length === 2);
+  const [first, second] = urls();
+  expect((await fetch(first!, { redirect: 'manual' })).status).toBe(401);
+  expect((await fetch(second!, { redirect: 'manual' })).status).toBe(302);
+  await until(() => out.includes('ログインしました'));
+  p.kill();
 });

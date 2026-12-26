@@ -9,6 +9,8 @@ export type Command =
   | { type: 'remove'; id: string }
   | { type: 'collapse'; id: string; collapsed: boolean }
   | { type: 'open'; id: string }
+  | { type: 'start'; ids: string[] }
+  | { type: 'link'; url: string }
   | { type: 'overview'; id: string; purpose: string; background: string }
   | { type: 'answer'; id: string; decisionId: string; answer: Answer }
   | { type: 'settings'; settings: Partial<Settings> };

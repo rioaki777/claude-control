@@ -15,15 +15,17 @@ export class AppDriver {
   m = this.#manager();
   server!: Awaited<ReturnType<typeof startServer>>;
   page: Page;
+  /** 普段のブラウザに渡したリンク */
+  links: string[] = [];
   constructor(page: Page) { this.page = page; }
 
   #manager() { return new Manager({ home: this.home, url: '', claude: [process.execPath, path.resolve('test/fake-claude.mjs')] }); }
-  async start() { this.server = await startServer({ manager: this.m, port: 0, webDir: path.resolve('dist/web') }); }
+  async start() { this.server = await startServer({ manager: this.m, port: 0, webDir: path.resolve('dist/web'), openLink: u => { this.links.push(u); } }); }
   async stop() { await this.m.shutdown(); await this.server.close(); }
   async restart() { await this.stop(); this.m = this.#manager(); await this.start(); }
   /** fake-claude に SessionStart を送らせない。起動前に判断項目を置くテストで使う */
   quiet() { process.env.FAKE_QUIET = '1'; return this; }
-  async show() { await this.page.goto(this.server.loginUrl); }
+  async show() { await this.page.goto(this.server.issueLogin()); }
 
   repo(name: string, dir = this.home): string {
     let id = '';

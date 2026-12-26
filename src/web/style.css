@@ -79,7 +79,7 @@ summary { cursor: pointer; font-weight: 600; }
 .decision details { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 5px; }
 .decision details summary { font-size: 13px; color: var(--sub); }
 .decision .text { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 16px; }
-.decision pre { margin: 0 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; font: 13px/1.5 Menlo, Consolas, monospace; }
+.decision pre { margin: 0 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 Menlo, Consolas, monospace; }
 .option { display: flex; gap: 8px; align-items: baseline; color: var(--ink); font-size: 14px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; margin: 4px 0; white-space: normal; cursor: pointer; }
 .option:has(:checked) { border-color: var(--done); background: var(--done-bg); }
 .option input { width: auto; }

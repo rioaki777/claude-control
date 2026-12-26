@@ -1,4 +1,4 @@
-export type Status = 'idle' | 'working' | 'question' | 'permission' | 'reply' | 'done' | 'error' | 'stopped';
+export type Status = 'waiting' | 'idle' | 'working' | 'question' | 'permission' | 'reply' | 'done' | 'error' | 'stopped';
 
 export interface TaskItem { id: string; subject: string; status: 'pending' | 'in_progress' | 'completed' }
 
@@ -41,6 +41,8 @@ export interface Session {
   status: Status;
   seen: boolean;
   decisions: Decision[];
+  /** 開始待ちの間だけ持つ、最初の指示 */
+  prompt?: string;
 }
 
 export interface Layer { id: string; name: string; collapsed: boolean; layers: Layer[]; sessionIds: string[] }

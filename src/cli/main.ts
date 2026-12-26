@@ -10,7 +10,7 @@ const USAGE = `使い方:
 
   次の3つは、アプリが起動したセッションの中で使います。
   cctl add --title 題 [--purpose 目的] [--background 背景] [--layer 親/子] [--prompt 最初の指示]
-      セッションを追加します。--layer を省くと、呼び出したセッションの隣に置きます。
+      セッションを開始待ちで追加します。利用者が画面で開始すると動きます。--layer を省くと、呼び出したセッションの隣に置きます。
   cctl overview --purpose 目的 [--background 背景・前提]
       このセッションの概要を登録します。
   cctl remaining 残り1 [残り2 …]
@@ -49,27 +49,39 @@ async function hook(): Promise<void> {
 }
 
 async function start(args: string[]): Promise<void> {
+  if (process.env.CLAUDECODE || token) throw new Error('Claude Code の中からは起動できません。ターミナルで実行してください');
   const { values } = parseArgs({ args, options: { port: { type: 'string', default: '47321' }, 'no-open': { type: 'boolean', default: false } } });
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('--port には0から65535までの番号を指定してください');
-  const [{ Manager }, { startServer }, { appRoot, findClaude, openBrowser, prepareNodePty }] =
+  const [{ Manager }, { startServer }, { appRoot, ChromeWindow, findClaude, openLink, prepareNodePty }] =
     await Promise.all([import('../server/manager.ts'), import('../server/http.ts'), import('../server/platform.ts')]);
   prepareNodePty();
   const fake = process.env.CCTL_CLAUDE;
-  const manager = new Manager({ home: process.env.CCTL_HOME || path.join(homedir(), '.claude-control'), url: '', claude: fake ? JSON.parse(fake) : [findClaude()] });
-  const server = await startServer({ manager, port, webDir: path.join(appRoot, 'dist/web') }).catch(e => {
+  const home = process.env.CCTL_HOME || path.join(homedir(), '.claude-control');
+  const manager = new Manager({ home, url: '', claude: fake ? JSON.parse(fake) : [findClaude()] });
+  const onLogin = () => console.log(`${new Date().toLocaleTimeString('ja-JP')} 画面がログインしました。`);
+  const server = await startServer({ manager, port, webDir: path.join(appRoot, 'dist/web'), onLogin, openLink }).catch(e => {
     throw e.code === 'EADDRINUSE' ? new Error(`すでに起動しているか、ポート ${port} が使われています`) : e;
   });
-  console.log(`起動しました。画面: ${server.loginUrl}\nこのターミナルを閉じるか Ctrl+C を押すと、すべてのセッションが止まります。`);
-  if (!values['no-open']) openBrowser(server.loginUrl);
   let stopping = false;
+  const chrome = values['no-open'] ? null : new ChromeWindow(home, server.url);
+  const show = async () => {
+    if (!chrome) return console.log(`画面（60秒以内に1回だけ使えます）: ${server.issueLogin()}`);
+    await chrome.open(() => server.issueLogin()).catch((e: Error) => { if (!stopping) console.error(e.message); });
+  };
+  console.log(`起動しました。操作できるのは、最後にログインした画面だけです。
+画面を開き直すときは、ここで Enter を押してください。
+このターミナルを閉じるか Ctrl+C を押すと、すべてのセッションが止まります。`);
+  await show();
   const stop = async () => {
     if (stopping) return;
     stopping = true;
-    await manager.shutdown();
+    await Promise.all([manager.shutdown(), chrome?.close()]);
     await server.close();
     process.exit(0);
   };
+  let opening = Promise.resolve();
+  process.stdin.on('data', () => { opening = opening.then(() => (stopping ? undefined : show())); });
   for (const s of ['SIGINT', 'SIGTERM', 'SIGHUP'] as const) process.on(s, () => void stop());
 }
 
@@ -81,7 +93,7 @@ async function main([name, ...args]: string[]): Promise<void> {
     const { values: v } = parseArgs({ args, options: { title: text, purpose: text, background: text, layer: text, prompt: text } });
     if (!v.title?.trim()) throw new Error('--title を指定してください');
     await call('/agent/add', { ...v, layer: v.layer?.split('/').map(x => x.trim()).filter(Boolean) });
-    console.log(`「${v.title}」を追加しました`);
+    console.log(`「${v.title}」を開始待ちに追加しました。利用者が画面で開始するまで動きません。`);
     return;
   }
   if (name === 'overview') {

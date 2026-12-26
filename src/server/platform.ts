@@ -1,7 +1,9 @@
-import { execFileSync, spawn } from 'node:child_process';
-import { chmodSync, existsSync } from 'node:fs';
+import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import path from 'node:path';
+import type { Readable, Writable } from 'node:stream';
+import { setTimeout as sleep } from 'node:timers/promises';
 
 const win = process.platform === 'win32', mac = process.platform === 'darwin';
 
@@ -29,10 +31,80 @@ export function prepareNodePty(): void {
   }
 }
 
-/** Mac で Chrome があれば、アドレス欄のない独立したウィンドウで開く */
-export function openBrowser(url: string): void {
-  const chrome = ['/Applications', path.join(process.env.HOME ?? '', 'Applications')].map(d => path.join(d, 'Google Chrome.app')).find(existsSync);
-  const [file, args] = mac ? ['open', chrome ? ['-na', chrome, '--args', `--app=${url}`] : [url]]
-    : win ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : ['xdg-open', [url]];
+export function findChrome(): string {
+  const { HOME = '', PROGRAMFILES = '', LOCALAPPDATA = '' } = process.env;
+  const file = (mac ? ['/Applications', path.join(HOME, 'Applications')].map(d => path.join(d, 'Google Chrome.app/Contents/MacOS/Google Chrome'))
+    : win ? [PROGRAMFILES, process.env['ProgramFiles(x86)'] ?? '', LOCALAPPDATA].map(d => path.join(d, 'Google/Chrome/Application/chrome.exe'))
+    : ['/usr/bin/google-chrome', '/usr/bin/chromium']).find(f => existsSync(f));
+  if (!file) throw new Error('Google Chrome が見つかりません。普段のブラウザで開くと、ブラウザを操作する agent から守れないため、起動を中止しました。');
+  return file;
+}
+
+/** 接続先はアプリに固定する。同じホストの別のポートを開かされても、cookie が渡らない */
+export const chromeArgs = (profile: string, app: string): string[] => [
+  `--user-data-dir=${profile}`, '--incognito', '--disable-extensions', '--disable-sync', '--no-first-run', '--no-default-browser-check', '--window-size=1440,900',
+  '--remote-debugging-pipe', `--host-resolver-rules=MAP * ${new URL(app).host}`, '--app=about:blank',
+];
+
+/** ログイン URL を、ほかのプロセスから見える引数ではなく、パイプで渡す */
+async function navigate(p: ChildProcess, url: () => string): Promise<void> {
+  const [, , , input, output] = p.stdio as unknown as [null, null, null, Writable, Readable];
+  const waiting = new Map<number, (result: any) => void>();
+  let n = 0, buf = '';
+  input.on('error', () => {});
+  output.on('error', () => {}).setEncoding('utf8').on('data', d => {
+    const parts = (buf + d).split('\0');
+    buf = parts.pop()!;
+    for (const x of parts.map(t => JSON.parse(t))) { waiting.get(x.id)?.(x.result); waiting.delete(x.id); }
+  });
+  const call = (method: string, params: object = {}, sessionId?: string) => new Promise<any>(ok => {
+    waiting.set(++n, ok);
+    input.write(`${JSON.stringify({ id: n, method, params, sessionId })}\0`);
+  });
+  for (;;) {
+    const page = (await call('Target.getTargets')).targetInfos.find((t: { type: string }) => t.type === 'page');
+    if (!page) { await sleep(100); continue; }
+    const { sessionId } = await call('Target.attachToTarget', { targetId: page.targetId, flatten: true });
+    await call('Page.navigate', { url: url() }, sessionId);
+    return void await call('Target.detachFromTarget', { sessionId });
+  }
+}
+
+/** 画面を専用の Chrome で開く。先に細工されたプロファイルを使わないよう、開くたびに新しく作る */
+export class ChromeWindow {
+  #home: string;
+  #app: string;
+  #extra: string[];
+  #chrome = findChrome();
+  #now: { stop(): Promise<void> } | null = null;
+
+  constructor(home: string, app: string, extra: string[] = []) {
+    this.#home = home;
+    this.#app = app;
+    this.#extra = extra;
+    mkdirSync(home, { recursive: true });
+    for (const f of readdirSync(home)) if (f.startsWith('chrome-')) this.#discard(path.join(home, f));
+  }
+
+  #discard(dir: string): void {
+    try { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* 使用中なら次の起動で消す */ }
+  }
+
+  async open(url: () => string): Promise<void> {
+    await this.close();
+    const dir = mkdtempSync(path.join(this.#home, 'chrome-'));
+    const p = spawn(this.#chrome, [...chromeArgs(dir, this.#app), ...this.#extra], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
+    const ended = new Promise<void>(ok => p.once('exit', () => ok()).once('error', () => ok())).then(() => this.#discard(dir));
+    this.#now = { stop: () => { p.kill(); return Promise.race([ended, sleep(3000)]); } };
+    const failed = (): never => { throw new Error('専用の Chrome で画面を開けませんでした。Enter を押すと、もう一度開きます。'); };
+    await Promise.race([navigate(p, url), ended.then(failed), sleep(15_000, undefined, { ref: false }).then(failed)]);
+  }
+
+  async close(): Promise<void> { await this.#now?.stop(); this.#now = null; }
+}
+
+/** 普段のブラウザで開く。専用の Chrome で開くと、同じホストの開発サーバーに cookie が渡る */
+export function openLink(url: string): void {
+  const [file, args] = mac ? ['open', [url]] : win ? ['rundll32', ['url.dll,FileProtocolHandler', url]] : ['xdg-open', [url]];
   spawn(file as string, args as string[], { stdio: 'ignore', detached: true }).on('error', () => {}).unref();
 }

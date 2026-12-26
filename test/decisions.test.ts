@@ -48,7 +48,8 @@ test('許可する、許可しない', () => {
 test('ターミナルで答えるときは null', () => expect(buildOutput(ask([question(q)]), { kind: 'terminal' })).toBeNull());
 
 test('許可の内容。Bash は command、ほかは入力の JSON', () => {
-  expect(parseDecision('d', perm('Bash', { command: 'npm test', description: 'テスト' }))).toEqual({ id: 'd', kind: 'permission', tool: 'Bash', detail: 'npm test' });
+  expect(parseDecision('d', perm('Bash', { command: 'npm test' }))).toEqual({ id: 'd', kind: 'permission', tool: 'Bash', detail: 'npm test' });
+  expect(parseDecision('d', perm('Bash', { command: 'npm test', dangerouslyDisableSandbox: true }))).toMatchObject({ detail: 'npm test\n\nほかの指定:\n{\n  "dangerouslyDisableSandbox": true\n}' });
   expect(parseDecision('d', perm('Write', { file_path: 'a.txt' }))).toMatchObject({ tool: 'Write', detail: '{\n  "file_path": "a.txt"\n}' });
 });
 
@@ -56,4 +57,10 @@ test('計画の承認は plan にし、質問の許可は二重に出さない�
   expect(parseDecision('d', perm('ExitPlanMode', { plan: '1行足す' }))).toEqual({ id: 'd', kind: 'plan', plan: '1行足す' });
   expect(parseDecision('d', perm('AskUserQuestion', { questions: [] }))).toBeNull();
   expect(parseDecision('d', { hook_event_name: 'Stop', session_id: 'c' })).toBeNull();
+});
+
+test('文字列でない値が届いても、表示できる文字列にする', () => {
+  const [i] = items(ask([{ question: { a: 1 }, header: ['x'], options: [{ label: { b: 1 }, description: 2 }] }]));
+  for (const v of [i!.key, i!.header, i!.ask, i!.options[0]!.label, i!.options[0]!.description]) expect(typeof v).toBe('string');
+  expect(parseDecision('d', { ...perm('x', {}), tool_name: { a: 1 } as never })).toMatchObject({ tool: '[object Object]' });
 });

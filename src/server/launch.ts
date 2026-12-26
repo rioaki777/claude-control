@@ -23,6 +23,8 @@ export function buildLaunch(s: Session, o: LaunchOptions, base: NodeJS.ProcessEn
   const run = (extra: object = {}) => [{ type: 'command', command: o.hookCommand, ...extra }];
   const always = [{ hooks: run() }];
   const settings = {
+    // ほかのセッションから届いたメッセージで、作業を始めさせない
+    crossSessionInbound: 'refuse',
     hooks: {
       SessionStart: always, UserPromptSubmit: always, Stop: always, StopFailure: always, Interrupt: always,
       PreToolUse: [{ matcher: 'AskUserQuestion', hooks: run({ timeout: DAY }) }],

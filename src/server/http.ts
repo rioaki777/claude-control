@@ -12,7 +12,10 @@ import type { Manager } from './manager.ts';
 import { resolveRepo } from './repo.ts';
 
 const TYPES: Record<string, string> = { '.html': 'text/html', '.js': 'text/javascript', '.css': 'text/css', '.svg': 'image/svg+xml', '.woff2': 'font/woff2' };
-const same = (a: string, b: string) => a.length === b.length && timingSafeEqual(Buffer.from(a), Buffer.from(b));
+function same(a: string, b: string): boolean {
+  const x = Buffer.from(a), y = Buffer.from(b);
+  return x.length === y.length && timingSafeEqual(x, y);
+}
 
 class HttpError extends Error {
   status: number;
@@ -40,7 +43,13 @@ function mergeSettings(now: Settings, patch: Partial<Settings>): Settings {
   return { sound: s.sound, addLimit: s.addLimit, keys: { overview: s.keys.overview, nextStopped: s.keys.nextStopped, toggleFocus: s.keys.toggleFocus } };
 }
 
-async function execute(m: Manager, c: Command): Promise<{ id?: string }> {
+function webUrl(text: string): string {
+  const u = URL.canParse(text) ? new URL(text) : null;
+  if (u?.protocol !== 'http:' && u?.protocol !== 'https:') throw new BoardError('開けるのは http と https のリンクだけです');
+  return u.href;
+}
+
+async function execute(m: Manager, c: Command, openLink?: (url: string) => void): Promise<{ id?: string }> {
   switch (c.type) {
     case 'addRepo': {
       const dir = c.path.trim().replace(/^(["'])(.*)\1$/, '$2').replace(/^~(?=$|[\\/])/, homedir());
@@ -64,6 +73,8 @@ async function execute(m: Manager, c: Command): Promise<{ id?: string }> {
       return {};
     case 'collapse': m.update(b => setCollapsed(b, c.id, c.collapsed)); return {};
     case 'open': m.open(c.id); return {};
+    case 'start': m.start(c.ids); return {};
+    case 'link': openLink?.(webUrl(String(c.url))); return {};
     case 'overview': m.setOverview(c.id, c.purpose, c.background); return {};
     case 'answer': m.answer(c.id, c.decisionId, c.answer); return {};
     case 'settings': m.update(b => ({ ...b, settings: mergeSettings(b.settings, c.settings) })); return {};
@@ -72,6 +83,7 @@ async function execute(m: Manager, c: Command): Promise<{ id?: string }> {
 }
 
 async function agent(m: Manager, route: string, cardId: string, body: any, signal: AbortSignal): Promise<object | null> {
+  // ここに足す処理は、どの agent からでも使える。ほかのセッションを動かすものは置かない
   if (route === '/agent/hook') return m.hook(cardId, body, signal);
   if (route === '/agent/overview') { m.setOverview(cardId, String(body.purpose ?? ''), String(body.background ?? '')); return {}; }
   if (route === '/agent/remaining') { m.setRemaining(cardId, (body.left as unknown[]).map(String)); return {}; }
@@ -79,12 +91,23 @@ async function agent(m: Manager, route: string, cardId: string, body: any, signa
   throw new HttpError(404);
 }
 
-export async function startServer(o: { manager: Manager; port: number; webDir: string }): Promise<{ url: string; loginUrl: string; close(): Promise<void> }> {
-  const m = o.manager, secret = randomBytes(24).toString('hex');
-  let host = '';
+export interface ServerOptions {
+  manager: Manager;
+  port: number;
+  webDir: string;
+  /** ログイン URL の期限 */
+  loginMs?: number;
+  onLogin?: () => void;
+  openLink?: (url: string) => void;
+}
+
+/** 操作できるのは、最後にログインしたブラウザだけにする */
+export async function startServer(o: ServerOptions): Promise<{ url: string; issueLogin(): string; close(): Promise<void> }> {
+  const m = o.manager, newSecret = () => randomBytes(24).toString('hex');
+  let host = '', secret: string | null = null, ticket: { key: string; until: number } | null = null;
   const local = (q: http.IncomingMessage) => q.headers.host === host || q.headers.host === host.replace('127.0.0.1', 'localhost');
   const origin = (q: http.IncomingMessage) => q.headers.origin === undefined || q.headers.origin === `http://${q.headers.host}`;
-  const signedIn = (q: http.IncomingMessage) => (q.headers.cookie ?? '').split(/;\s*/).some(c => c.startsWith('cctl=') && same(c.slice(5), secret));
+  const signedIn = (q: http.IncomingMessage) => (q.headers.cookie ?? '').split(/;\s*/).some(c => secret !== null && c.startsWith('cctl=') && same(c.slice(5), secret));
 
   async function handle(q: http.IncomingMessage, r: http.ServerResponse): Promise<void> {
     if (!local(q) || !origin(q)) throw new HttpError(403);
@@ -92,18 +115,29 @@ export async function startServer(o: { manager: Manager; port: number; webDir: s
     const json = (x: object | null) => { r.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(x)); };
 
     if (route.startsWith('/agent/') && q.method === 'POST') {
-      const card = m.cardByToken((q.headers.authorization ?? '').replace(/^Bearer /, ''));
-      if (!card) throw new HttpError(401);
-      const body = await readJson(q), gone = new AbortController();
+      const card = () => m.cardByToken((q.headers.authorization ?? '').replace(/^Bearer /, ''));
+      if (!card()) throw new HttpError(401);
+      const body = await readJson(q), id = card(), gone = new AbortController();
+      if (!id) throw new HttpError(401);
       r.on('close', () => gone.abort());
-      return json(await agent(m, route, card, body, gone.signal));
+      return json(await agent(m, route, id, body, gone.signal));
     }
-    if (route === '/login' && same(u.searchParams.get('t') ?? '', secret)) {
+    if (route === '/login' && q.method === 'GET' && ticket && performance.now() < ticket.until && same(u.searchParams.get('t') ?? '', ticket.key)) {
+      ticket = null;
+      secret = newSecret();
+      for (const c of wss.clients) c.close(4001);
+      o.onLogin?.();
       r.writeHead(302, { location: '/', 'set-cookie': `cctl=${secret}; Path=/; HttpOnly; SameSite=Strict` }).end();
       return;
     }
-    if (!signedIn(q)) throw new HttpError(401, 'ターミナルで cctl start を実行し、表示された URL から開いてください');
-    if (route === '/api/command' && q.method === 'POST') return json(await execute(m, await readJson(q)));
+    const check = () => { if (!signedIn(q)) throw new HttpError(401, 'この画面からは操作できません。cctl start を実行したターミナルで Enter を押し、開き直してください'); };
+    check();
+    if (route === '/api/command' && q.method === 'POST') {
+      const command = await readJson(q);
+      // 受け取っている間に、別の画面がログインしていることがある
+      check();
+      return json(await execute(m, command, o.openLink));
+    }
 
     const file = path.join(o.webDir, path.normalize(decodeURIComponent(route === '/' ? '/index.html' : route)));
     if (!file.startsWith(o.webDir + path.sep)) throw new HttpError(404);
@@ -141,6 +175,7 @@ export async function startServer(o: { manager: Manager; port: number; webDir: s
     m.on('board', onBoard).on('sound', onSound);
     onBoard(m.board);
     ws.on('message', raw => {
+      if (ws.readyState !== ws.OPEN) return;
       let c: ClientMsg;
       try { c = JSON.parse(String(raw)); } catch { return; }
       if (c.type === 'detach') return detach(c.id);
@@ -164,7 +199,10 @@ export async function startServer(o: { manager: Manager; port: number; webDir: s
   m.url = `http://${host}`;
   return {
     url: m.url,
-    loginUrl: `${m.url}/login?t=${secret}`,
+    issueLogin() {
+      ticket = { key: newSecret(), until: performance.now() + (o.loginMs ?? 60_000) };
+      return `${m.url}/login?t=${ticket.key}`;
+    },
     close: () => new Promise(ok => { for (const c of wss.clients) c.terminate(); server.close(() => ok()); server.closeAllConnections(); }),
   };
 }

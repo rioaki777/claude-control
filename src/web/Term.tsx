@@ -6,7 +6,8 @@ import '@xterm/xterm/css/xterm.css';
 import { useEffect, useRef, type RefObject } from 'react';
 import { send, socket } from './api.ts';
 
-const openLink = (_: MouseEvent, url: string) => { window.open(url, '_blank', 'noopener'); };
+/** この Chrome では、アプリ以外のページを開かない */
+const openLink = (_: MouseEvent, url: string) => { void send({ type: 'link', url }).catch(() => {}); };
 
 /** run を変えると、claude を起動し直してつなぎ直す */
 export function Term({ id, run, focus, onError }: { id: string; run: number; focus: RefObject<() => void>; onError(message: string): void }) {
