@@ -31,6 +31,7 @@ test('保存して読み込むと、判断項目を空にし、状態を stopped
   saver.schedule(emptyBoard());
   saver.schedule(s.board);
   await saver.flush();
+  expect(readFileSync(path.join(dir, 'board.json'), 'utf8')).not.toContain('"plan"');
   expect(loadBoard(dir).sessions[s.id]).toMatchObject({ title: '検索', purpose: '速くする', status: 'stopped', decisions: [], tasks: [{ subject: '計測' }] });
   expect(readdirSync(dir)).toEqual(['board.json']);
 });

@@ -39,6 +39,8 @@ export function App() {
   useEffect(() => { if (board && opened && !board.sessions[opened]) setOpened(null); }, [board, opened]);
   useEffect(() => { if (!opened) navItem(last.current)?.focus(); }, [opened]);
 
+  /** Enter を押し始めたときに開いていた画面 */
+  const enterAt = useRef<string | null>(null);
   const now = useRef({ board, opened });
   now.current = { board, opened };
   useEffect(() => socket.on(m => { if (m.type === 'sound' && now.current.board?.settings.sound) play(m.sound); }), []);
@@ -47,6 +49,11 @@ export function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const { board, opened } = now.current;
+      if (e.key === 'Enter') {
+        if (!e.repeat) enterAt.current = opened;
+        // 押し続けた Enter を、開いた先の画面には渡さない
+        else if (enterAt.current !== opened) { e.preventDefault(); e.stopPropagation(); return; }
+      }
       if (!board || document.querySelector('dialog[open]')) return;
       const action = matchKey(e, board.settings.keys, isMac);
       if (action) {

@@ -14,10 +14,12 @@ export interface QuestionItem {
   answerable: boolean;
 }
 
-export type Decision =
-  | { id: string; kind: 'question'; items: QuestionItem[] }
-  | { id: string; kind: 'permission'; tool: string; detail: string }
-  | { id: string; kind: 'plan'; plan: string };
+/** released は、回答を端末に任せたこと。画面には出さないが、回答されるまで待ちの状態を保つ */
+export type Decision = { id: string; released?: boolean } & (
+  | { kind: 'question'; items: QuestionItem[] }
+  | { kind: 'permission'; tool: string; detail: string }
+  | { kind: 'plan'; plan: string }
+);
 
 export type Answer =
   | { kind: 'question'; answers: Record<string, string[]> }

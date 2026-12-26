@@ -9,6 +9,7 @@ Windows の Claude Code 2.1.358（Sonnet 5.6）で、架空の repo を使って
 - `--resume` では `session_id` が変わらず、`SessionStart` の `source` は `resume` になる。
 - `/clear` では `SessionEnd`（`reason: "clear"`）のあとに `SessionStart`（`source: "clear"`）が届き、`session_id` が変わる。
 - 存在しない ID を `--resume` に渡すと、すぐに終了する。
+- `/clear` のあとに指示を出さないまま終了し、同じ ID を `--session-id` に渡すと、すぐに終了する。そのため、会話がないセッションは毎回新しい ID で起動する。
 - `UserPromptSubmit` の `additionalContext` で概要の登録を頼むと、`cctl overview` が実行された。`permissions.allow` に `Bash(cctl overview:*)` があれば確認は出ない。
 
 ## 質問（`PreToolUse`、`tool_name: "AskUserQuestion"`）
@@ -21,6 +22,8 @@ Windows の Claude Code 2.1.358（Sonnet 5.6）で、架空の repo を使って
 
 - hook が待っている間も、許可の画面が端末に出る。どちらからでも答えられる。
 - 端末で許可すると `PostToolUse` が届くが、待っている hook は終わらない。`tool_name` と `tool_input` が同じ `PostToolUse` が届いたら、アプリが判断項目を消す必要がある。
+- 許可したツールが失敗すると、`PostToolUse` の代わりに `PostToolUseFailure` が届く。
+- 端末で「No」に指示を添えて断ると、断ったことを知らせる通知は届かず、Claude はそのまま次の作業に進む。画面で回答を待っている許可の項目は、このとき番の終わりまで残る。計画と、端末に任せた項目は、同じ agent の次のツールの通知で消す。
 - 計画の承認は `tool_name: "ExitPlanMode"` で届き、`tool_input.plan` に計画の全文が入る。
 
 ## タスク一覧

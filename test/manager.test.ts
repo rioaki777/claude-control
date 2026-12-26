@@ -49,9 +49,48 @@ test('ターミナルで答えるときは null を返し、回答されるま�
   const id = card(), h = ask('色は？'), p = m.hook(id, h, sig());
   m.answer(id, s(id).decisions[0]!.id, { kind: 'terminal' });
   expect(await p).toBeNull();
-  expect(s(id)).toMatchObject({ status: 'question', decisions: [] });
+  expect(s(id)).toMatchObject({ status: 'question', decisions: [{ released: true }] });
   await m.hook(id, { ...h, hook_event_name: 'PostToolUse' }, sig());
-  expect(s(id).status).toBe('working');
+  expect(s(id)).toMatchObject({ status: 'working', decisions: [] });
+});
+
+test('端末に任せた項目は、hook の接続が切れても、ほかの項目に答えても、待ちのまま残る', async () => {
+  const id = card(), c = new AbortController(), a = m.hook(id, perm('ls', { agent_id: 'x' }), c.signal), b = m.hook(id, perm('pwd', { agent_id: 'y' }), sig());
+  const [first, second] = s(id).decisions;
+  m.answer(id, first!.id, { kind: 'terminal' });
+  await a;
+  c.abort();
+  m.answer(id, second!.id, { kind: 'permission', allow: true });
+  await b;
+  expect(s(id)).toMatchObject({ status: 'permission', decisions: [{ detail: 'ls', released: true }] });
+  await m.hook(id, { ...perm('ls'), hook_event_name: 'PostToolUse', agent_id: 'x' }, sig());
+  expect(s(id)).toMatchObject({ status: 'working', decisions: [] });
+});
+
+test('端末に任せた項目を断られ、同じ agent が別のツールに進むと消える', async () => {
+  const id = card(), a = m.hook(id, perm('ls', { agent_id: 'x' }), sig());
+  m.answer(id, s(id).decisions[0]!.id, { kind: 'terminal' });
+  await a;
+  await m.hook(id, hook('PostToolUse', { tool_name: 'Read', agent_id: 'y' }), sig());
+  expect(s(id).status).toBe('permission');
+  await m.hook(id, hook('PostToolUse', { tool_name: 'Read', agent_id: 'x' }), sig());
+  expect(s(id)).toMatchObject({ status: 'working', decisions: [] });
+});
+
+test('端末で許可したコマンドが失敗しても、判断項目が消える', async () => {
+  const id = card(), p = m.hook(id, perm('npm test'), sig());
+  await m.hook(id, { ...perm('npm test'), hook_event_name: 'PostToolUseFailure', error: 'Exit code 1' }, sig());
+  expect(await p).toBeNull();
+  expect(s(id)).toMatchObject({ status: 'working', decisions: [] });
+});
+
+test('計画を端末で断られると、次の作業で消え、出し直した計画だけが残る', async () => {
+  const id = card(), plan = (x: string) => hook('PermissionRequest', { tool_name: 'ExitPlanMode', tool_input: { plan: x } });
+  await m.hook(id, plan('1'), sig());
+  await m.hook(id, plan('2'), sig());
+  expect(s(id).decisions).toMatchObject([{ plan: '2' }]);
+  await m.hook(id, hook('PostToolUse', { tool_name: 'Write' }), sig());
+  expect(s(id)).toMatchObject({ status: 'working', decisions: [] });
 });
 
 test('hook の接続が切れると判断項目が消える', async () => {
@@ -168,6 +207,27 @@ test('再開する会話が見つからなければ、次に開くと新しい�
   await until(() => s(id).status === 'error');
   expect(s(id)).toMatchObject({ hasConversation: false, purpose: '速くする' });
   expect(s(id).claudeSessionId).not.toBe('missing');
+});
+
+test('会話の中に同じ文が出ただけでは、会話の対応を捨てない', async () => {
+  const id = card();
+  m.update(b => ({ ...b, sessions: { ...b.sessions, [id]: { ...s(id), claudeSessionId: 'c9', hasConversation: true } } }));
+  m.open(id);
+  await until(() => m.terminal(id)!.text().includes('FAKE --resume c9'));
+  await m.hook(id, hook('SessionStart', { source: 'resume', session_id: 'c9' }), sig());
+  m.terminal(id)!.write('No conversation found\r');
+  await until(() => m.terminal(id)!.text().includes('No conversation found'));
+  m.terminal(id)!.write('exit 1\r');
+  await until(() => s(id).status === 'error');
+  expect(s(id)).toMatchObject({ claudeSessionId: 'c9', hasConversation: true });
+});
+
+test('指示のないまま起動し直すときは、使用済みの ID を使わない', async () => {
+  const id = card();
+  await m.hook(id, hook('SessionStart', { source: 'clear', session_id: 'used' }), sig());
+  m.open(id);
+  await until(() => m.terminal(id)!.text().includes('FAKE --session-id'));
+  expect(m.terminal(id)!.text()).not.toContain('used');
 });
 
 test('途中から表示しても、出力に重複も欠けもない', async () => {

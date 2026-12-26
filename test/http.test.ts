@@ -1,5 +1,6 @@
 import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs';
 import http from 'node:http';
+import net from 'node:net';
 import { homedir, tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, expect, test, vi } from 'vitest';
@@ -45,6 +46,19 @@ test('cookie か合言葉がなければ 401', async () => {
   expect((await get('/login?t=wrong', {})).status).toBe(401);
   expect((await command({ type: 'addRepo', path: home }, {})).status).toBe(401);
   expect(await connect({ origin: server.url })).toBe(401);
+});
+
+test('拒否する WebSocket の相手が途中で切っても、アプリは落ちない', async () => {
+  const port = Number(new URL(server.url).port);
+  await Promise.all(Array.from({ length: 10 }, () => new Promise<void>(ok => {
+    const c = net.connect(port, '127.0.0.1', () => {
+      c.write('GET /ws HTTP/1.1\r\nHost: x\r\nConnection: Upgrade\r\nUpgrade: websocket\r\n\r\n');
+      c.on('data', () => c.resetAndDestroy());
+    });
+    c.on('error', () => {}).on('close', () => ok());
+  })));
+  await new Promise(r => setTimeout(r, 100));
+  expect((await get('/')).status).toBe(200);
 });
 
 test('Host が違うと 403、Origin が違う WebSocket と命令も 403', async () => {

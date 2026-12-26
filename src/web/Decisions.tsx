@@ -3,6 +3,8 @@ import type { Answer, Decision, QuestionItem, Session } from '../shared/types.ts
 import { send } from './api.ts';
 
 interface Draft { picked: string[]; free: string }
+/** 書きかけの回答。ほかのセッションを開いている間も残す */
+const kept = new Map<string, Record<string, Draft>>();
 const empty: Draft = { picked: [], free: '' };
 const values = (d: Draft) => [...d.picked, ...(d.free.trim() ? [d.free.trim()] : [])];
 
@@ -33,7 +35,8 @@ function Question({ q, n, open, draft, onChange }: { q: QuestionItem; n: number;
 }
 
 function One({ d, first, answer }: { d: Decision; first: boolean; answer(a: Answer): void }) {
-  const [drafts, setDrafts] = useState<Record<string, Draft>>({});
+  const [drafts, set] = useState(kept.get(d.id) ?? {});
+  const setDrafts = (x: Record<string, Draft>) => { kept.set(d.id, x); set(x); };
   const terminal = <button onClick={() => answer({ kind: 'terminal' })}>ターミナルで答える</button>;
   if (d.kind === 'permission')
     return (
@@ -67,7 +70,9 @@ function One({ d, first, answer }: { d: Decision; first: boolean; answer(a: Answ
 
 export function Decisions({ s, onTerminal, onError }: { s: Session; onTerminal(): void; onError(message: string): void }) {
   const answer = (d: Decision) => (a: Answer) => {
-    send({ type: 'answer', id: s.id, decisionId: d.id, answer: a }).then(() => { if (a.kind === 'terminal') onTerminal(); }, (e: Error) => onError(e.message));
+    send({ type: 'answer', id: s.id, decisionId: d.id, answer: a }).then(() => { kept.delete(d.id); if (a.kind === 'terminal') onTerminal(); }, (e: Error) => onError(e.message));
   };
-  return <>{s.decisions.map((d, i) => <One key={d.id} d={d} first={i === 0} answer={answer(d)} />)}</>;
+  const shown = s.decisions.filter(d => !d.released);
+  if (!shown.length) return null;
+  return <div role="group" aria-label="判断項目" className="decisions" tabIndex={-1}>{shown.map((d, i) => <One key={d.id} d={d} first={i === 0} answer={answer(d)} />)}</div>;
 }

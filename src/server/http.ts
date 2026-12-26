@@ -125,6 +125,8 @@ export async function startServer(o: { manager: Manager; port: number; webDir: s
 
   const wss = new WebSocketServer({ noServer: true });
   server.on('upgrade', (q, socket, head) => {
+    // 受け取り手のない error は、アプリ全体を終わらせる
+    socket.on('error', () => socket.destroy());
     const no = !local(q) || !q.headers.origin || !origin(q) ? '403 Forbidden' : !signedIn(q) ? '401 Unauthorized' : q.url !== '/ws' ? '404 Not Found' : '';
     if (no) return void socket.end(`HTTP/1.1 ${no}\r\nConnection: close\r\n\r\n`);
     wss.handleUpgrade(q, socket, head, ws => serve(ws));

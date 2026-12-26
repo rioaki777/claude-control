@@ -36,6 +36,9 @@ test('質問と許可の hook は86400秒待つ', () => {
   expect(settings.hooks.PreToolUse[0].matcher).toBe('AskUserQuestion');
 });
 
+test('失敗したツールも待たせずに知らせる', () =>
+  expect(settings.hooks.PostToolUseFailure).toMatchObject([{ hooks: [{ async: true }] }]));
+
 test('PostToolUse は、どのツールでもちょうど1つの hook に当たる', () => {
   const groups = settings.hooks.PostToolUse as { matcher: string; hooks: { async?: boolean }[] }[];
   const hit = (tool: string) => groups.filter(g => new RegExp(`^(?:${g.matcher})$`).test(tool)).map(g => g.hooks[0]!.async ?? false);

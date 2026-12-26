@@ -58,7 +58,8 @@ export class Terminal {
 
   resize(cols: number, rows: number): void {
     if (this.#exited || !(cols > 1 && rows > 1)) return;
-    this.#pty.resize(cols, rows);
+    // 終了が伝わる前の端末は、大きさを変えられない
+    try { this.#pty.resize(cols, rows); } catch { return; }
     this.#screen.resize(cols, rows);
   }
 

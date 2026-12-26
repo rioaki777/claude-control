@@ -57,6 +57,16 @@ test('「ターミナルで答える」で判断項目が消え、端末にフ�
   await expect(term(page).locator('textarea')).toBeFocused();
 });
 
+test('書きかけの回答は、ほかの画面から戻っても残る', async ({ app, page }) => {
+  app.quiet();
+  void app.ask(app.card(app.repo('shop'), '検索の改善'), q(1));
+  await open(app, page);
+  await page.getByLabel('自由記述').first().fill('別の案');
+  await page.getByRole('button', { name: '全体に戻る' }).click();
+  await page.getByRole('button', { name: /検索の改善/ }).first().click();
+  await expect(page.getByLabel('自由記述').first()).toHaveValue('別の案');
+});
+
 test('同じ文の質問があると、表示だけにして端末での回答を促す', async ({ app, page }) => {
   app.quiet();
   void app.ask(app.card(app.repo('shop'), '検索の改善'), q(1), q(1));

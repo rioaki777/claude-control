@@ -71,11 +71,13 @@ test('次の停止中へ移り、判断項目と端末の間でフォーカス�
   await expect(page.getByTestId('card')).toHaveCount(8);
   await page.keyboard.press(`${mod}+j`);
   await expect(page.getByRole('heading', { name: 'カード決済' })).toBeVisible();
+  await expect(page.getByRole('group', { name: '判断項目' })).toBeFocused();
+  await page.keyboard.press('Tab');
   await expect(page.getByRole('button', { name: '許可する' })).toBeFocused();
   await page.keyboard.press(`${mod}+ArrowDown`);
   await expect(page.getByTestId('terminal').locator('textarea')).toBeFocused();
   await page.keyboard.press(`${mod}+ArrowDown`);
-  await expect(page.getByRole('button', { name: '許可する' })).toBeFocused();
+  await expect(page.getByRole('group', { name: '判断項目' })).toBeFocused();
   await page.keyboard.press(`${mod}+j`);
   await expect(page.getByRole('heading', { name: '商品検索' })).toBeVisible();
 });
@@ -122,4 +124,25 @@ test('止まると2回、完了で1回鳴り、オフにすると鳴らない', 
   await expect(page.getByTestId('card')).toContainText('許可待ち');
   await page.waitForTimeout(100);
   expect(await beeps()).toBe(3);
+});
+
+test('Enter を押し続けて開いても、許可や端末への入力にならない', async ({ app, page }) => {
+  const repo = app.repo('shop'), id = app.card(repo, '検索'), plain = app.card(repo, '決済');
+  let answered = false;
+  app.quiet();
+  void app.permit(id, 'rm -rf build').then(() => { answered = true; });
+  await app.show();
+  const hold = async (card: string) => {
+    await page.locator(`[data-nav="${card}"]`).focus();
+    await page.keyboard.down('Enter');
+    await expect(page.getByTestId('terminal').locator('.xterm-rows')).toContainText('FAKE');
+    for (let i = 0; i < 5; i++) { await page.keyboard.down('Enter'); await page.waitForTimeout(30); }
+    await page.keyboard.up('Enter');
+  };
+  await hold(id);
+  expect(answered).toBe(false);
+  await expect(page.getByTestId('permission')).toHaveCount(1);
+  await page.keyboard.press(`${mod}+ArrowUp`);
+  await hold(plain);
+  await expect(page.getByTestId('terminal').locator('.xterm-rows')).not.toContainText('[in');
 });

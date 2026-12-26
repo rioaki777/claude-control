@@ -6,9 +6,9 @@ import { Decisions } from './Decisions.tsx';
 import { allSessions, isStopped, leftLabel, STATUS } from './labels.ts';
 import { Term } from './Term.tsx';
 
-/** 最初の判断項目の操作にフォーカスを置く。項目がなければ false */
+/** 判断項目にフォーカスを置く。読む前に押してしまわないよう、ボタンには置かない。項目がなければ false */
 export function focusDecision(): boolean {
-  const e = document.querySelector<HTMLElement>('.decision input, .decision button');
+  const e = document.querySelector<HTMLElement>('.decisions');
   e?.focus();
   return !!e;
 }
@@ -36,9 +36,9 @@ function Summary({ s, onError }: { s: Session; onError(message: string): void })
 
 export function Detail({ board, s, onOpen, onBack }: { board: Board; s: Session; onOpen(id: string): void; onBack(): void }) {
   const [run, setRun] = useState(0), [error, setError] = useState(''), focus = useRef(() => {});
-  const others = allSessions(board).filter(x => x.id !== s.id && isStopped(x)), waiting = s.decisions.length > 0;
+  const others = allSessions(board).filter(x => x.id !== s.id && isStopped(x)), waiting = s.decisions.some(d => !d.released);
 
-  // 判断項目があればその最初の操作に、なければ端末にフォーカスを置く
+  // 判断項目があればそこに、なければ端末にフォーカスを置く
   useEffect(() => { if (!waiting || !focusDecision()) focus.current(); }, [run]);
   // 見ている間に終わった分は、確認済みにする
   useEffect(() => {

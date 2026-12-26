@@ -49,7 +49,9 @@ export class Saver {
   async #write(b: Board): Promise<void> {
     await mkdir(this.#dir, { recursive: true });
     const file = path.join(this.#dir, 'board.json');
-    await writeFile(`${file}.tmp`, JSON.stringify(b));
+    // 判断項目は起動し直すと無効になる。コマンドや計画の内容を残さないよう、保存しない
+    const sessions = Object.fromEntries(Object.entries(b.sessions).map(([id, s]) => [id, { ...s, decisions: [] }]));
+    await writeFile(`${file}.tmp`, JSON.stringify({ ...b, sessions }));
     await rename(`${file}.tmp`, file);
   }
 }

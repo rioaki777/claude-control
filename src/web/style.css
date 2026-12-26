@@ -87,3 +87,4 @@ summary { cursor: pointer; font-weight: 600; }
 .free { margin-top: 6px; }
 .ok { color: var(--done); }
 .hint { color: var(--sub); font-size: 13px; }
+.decisions { display: grid; gap: 8px; border-radius: 8px; }

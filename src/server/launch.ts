@@ -30,8 +30,9 @@ export function buildLaunch(s: Session, o: LaunchOptions, base: NodeJS.ProcessEn
       PostToolUse: [
         { matcher: TASK_TOOLS, hooks: run() },
         // 端末で回答されたことを知るため。作業を待たせないよう async にする
-        { matcher: `(?!(?:${TASK_TOOLS})$).*`, hooks: run({ async: true }) },
+        { matcher: `^(?!(?:${TASK_TOOLS})$).*$`, hooks: run({ async: true }) },
       ],
+      PostToolUseFailure: [{ hooks: run({ async: true }) }],
     },
     permissions: { allow: ['Bash(cctl overview:*)', 'Bash(cctl add:*)', 'Bash(cctl remaining:*)'] },
   };

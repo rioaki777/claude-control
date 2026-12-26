@@ -35,10 +35,8 @@ export function applyHook(s: Session, h: HookInput): Effect {
       if (s.decisions.length && /^\s*<(agent-message|task-notification)/.test(String(h.prompt ?? ''))) return quiet(next);
       return quiet({ ...next, status: 'working', hasConversation: true, decisions: [] });
     case 'PostToolUse': {
-      const tasks = applyTask(s.tasks, h);
-      // 端末で回答されたあとの再開だけを拾う。この通知は番の終わりより遅れて届くことがある
-      const resumed = (s.status === 'question' || s.status === 'permission') && !s.decisions.length;
-      return quiet({ ...next, tasks, status: resumed ? 'working' : s.status });
+      // 番の終わりより遅れて届くことがあるため、状態は変えない
+      return quiet({ ...next, tasks: applyTask(s.tasks, h) });
     }
     case 'Stop': {
       const agents = (h.background_tasks ?? []) as { type?: string; status?: string }[];

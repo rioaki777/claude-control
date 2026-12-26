@@ -24,6 +24,8 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
   #terminals = new Map<string, Terminal>();
   #tokens = new Map<string, string>();
   #pending = new Map<string, Pending>();
+  /** 起動してから SessionStart が届いたカード */
+  #started = new Set<string>();
   #closing = false;
 
   constructor(o: { home: string; url: string; claude: [string, ...string[]] }) {
@@ -105,6 +107,8 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
   }
 
   #launch(id: string, prompt?: string): void {
+    // 一度使った ID は、会話がなくても --session-id に渡せない
+    if (!this.#session(id).hasConversation) this.#put({ ...this.#session(id), claudeSessionId: randomUUID() });
     const s = this.#session(id), token = this.issueToken(id);
     const repo = this.board.repos.find(r => r.id === findContainer(this.board, id).repoId)!;
     const unix = (f: string) => f.replaceAll('\\', '/');
@@ -115,13 +119,14 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
     const [file, ...first] = this.#claude;
     const t = new Terminal({ file, args: [...first, ...args], cwd: repo.path, env, cols: 120, rows: 40 });
     this.#terminals.set(id, t);
+    this.#started.delete(id);
     this.#put({ ...this.#session(id), status: 'idle' });
     void t.exited.then(() => {
       this.#tokens.delete(token);
       if (this.#terminals.get(id) === t) this.#terminals.delete(id);
       const now = this.board.sessions[id];
       if (!now || this.#closing) return;
-      const lost = now.hasConversation && t.text().includes('No conversation found');
+      const lost = s.hasConversation && !this.#started.has(id) && t.text().includes('No conversation found');
       this.#apply(applyExit(lost ? { ...now, hasConversation: false, claudeSessionId: randomUUID() } : now));
     });
   }
@@ -156,19 +161,22 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
   async hook(cardId: string, h: HookInput, signal: AbortSignal): Promise<object | null> {
     const s = this.board.sessions[cardId];
     if (!s) return null;
+    if (h.hook_event_name === 'SessionStart') this.#started.add(cardId);
 
     const d = parseDecision(randomUUID(), h);
     if (d) {
       const wait = d.kind !== 'plan';
+      // 出し直された計画は、前の計画と置き換える
+      const kept = s.decisions.filter(x => wait || x.kind !== 'plan' || this.#pending.get(x.id)?.input.agent_id !== h.agent_id);
       return new Promise(resolve => {
         this.#pending.set(d.id, { cardId, input: h, resolve: wait ? resolve : undefined });
-        this.#apply(applyDecisions(s, [...s.decisions, d]));
+        this.#apply(applyDecisions(s, [...kept, d]));
         if (!wait) return resolve(null);
-        signal.addEventListener('abort', () => this.#drop(cardId, x => x.id === d.id), { once: true });
+        signal.addEventListener('abort', () => this.#drop(cardId, x => x.id === d.id && !x.released), { once: true });
       });
     }
 
-    if (h.hook_event_name === 'PostToolUse') this.#drop(cardId, x => this.#answeredInTerminal(x, h));
+    if (h.hook_event_name === 'PostToolUse' || h.hook_event_name === 'PostToolUseFailure') this.#dropAnswered(cardId, h);
     this.#apply(applyHook(this.#session(cardId), h));
 
     const now = this.#session(cardId);
@@ -184,10 +192,13 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
     return notes.length ? { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: notes.join('\n') } } : null;
   }
 
-  #answeredInTerminal(d: Decision, h: HookInput): boolean {
-    const p = this.#pending.get(d.id)?.input;
-    if (!p || p.tool_name !== h.tool_name || p.agent_id !== h.agent_id) return false;
-    return d.kind === 'plan' || isDeepStrictEqual(p.tool_input, h.tool_input);
+  /** 端末で回答された項目を消す */
+  #dropAnswered(cardId: string, h: HookInput): void {
+    const same = this.#session(cardId).decisions.filter(d => this.#pending.get(d.id)?.input.agent_id === h.agent_id);
+    const exact = same.filter(d => { const p = this.#pending.get(d.id)!.input; return p.tool_name === h.tool_name && isDeepStrictEqual(p.tool_input, h.tool_input); });
+    // 断られたことは通知されない。端末でしか答えられない項目は、同じ agent が別のツールに進んだら回答済みとみなす
+    const gone = exact.length ? exact : same.filter(d => d.released || d.kind === 'plan');
+    this.#drop(cardId, d => gone.includes(d));
   }
 
   #drop(cardId: string, which: (d: Decision) => boolean): void {
@@ -197,7 +208,7 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
 
   answer(cardId: string, decisionId: string, a: Answer): void {
     const s = this.#session(cardId), p = this.#pending.get(decisionId), d = s.decisions.find(x => x.id === decisionId);
-    if (!p || !d) throw new BoardError('この項目はすでに回答済みです');
+    if (!p || !d || d.released) throw new BoardError('この項目はすでに回答済みです');
     if (a.kind !== 'terminal') {
       if (!p.resolve || a.kind !== d.kind) throw new BoardError('この項目はターミナルで答えてください');
       if (a.kind === 'question' && d.kind === 'question') {
@@ -205,11 +216,9 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
         if (d.items.some(i => !a.answers[i.key]?.some(v => v.trim()))) throw new BoardError('すべての項目に答えてください');
       }
     }
-    this.#pending.delete(decisionId);
-    const e = applyDecisions(s, s.decisions.filter(x => x.id !== decisionId));
-    // 端末で答える間は、まだ止まっている
-    if (a.kind === 'terminal' && e.session.status === 'working') e.session.status = s.status;
-    this.#apply(e);
-    p.resolve?.(buildOutput(p.input, a));
+    const { resolve } = p;
+    p.resolve = undefined;
+    this.#apply(applyDecisions(s, a.kind === 'terminal' ? s.decisions.map(x => (x === d ? { ...x, released: true } : x)) : s.decisions.filter(x => x !== d)));
+    resolve?.(buildOutput(p.input, a));
   }
 }
