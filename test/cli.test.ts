@@ -60,6 +60,14 @@ test('overview で目的と背景を登録する', async () => {
   expect(await cctl(['overview']).done).toMatchObject({ code: 1, err: expect.stringContaining('--purpose') });
 });
 
+test('remaining で残りを登録し、--none で空にする', async () => {
+  expect((await cctl(['remaining', '画面の確認', '計測']).done).code).toBe(0);
+  expect(s().tasks?.map(t => t.subject)).toEqual(['画面の確認', '計測']);
+  expect((await cctl(['remaining', '--none']).done).code).toBe(0);
+  expect(s().tasks).toEqual([]);
+  expect(await cctl(['remaining']).done).toMatchObject({ code: 1, err: expect.stringContaining('--none') });
+});
+
 test('add で層を指定して追加し、最初の指示を渡す', async () => {
   const r = await cctl(['add', '--title', '画面', '--purpose', '直す', '--background', '古い', '--layer', '検索/一覧', '--prompt', '始めて']).done;
   expect(r).toMatchObject({ code: 0, out: expect.stringContaining('「画面」を追加しました') });

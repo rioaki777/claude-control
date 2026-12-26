@@ -110,6 +110,20 @@ test('最初の指示で概要がなければ登録を1回だけ頼み、/clear 
 test('目的が渡されていれば頼まない', async () =>
   expect(await m.hook(card(), hook('UserPromptSubmit', { prompt: 'x' }), sig())).toBeNull());
 
+test('残りを登録すると返答待ちになり、次の指示で残りを伝え、空にすると完了になる', async () => {
+  const id = card(), submit = hook('UserPromptSubmit', { prompt: 'x' });
+  m.setRemaining(id, ['画面の確認', ' ', '計測']);
+  await m.hook(id, hook('Stop'), sig());
+  expect(s(id)).toMatchObject({ status: 'reply', tasks: [{ subject: '画面の確認', status: 'pending' }, { subject: '計測', status: 'pending' }] });
+  const context = (await m.hook(id, submit, sig()) as any).hookSpecificOutput.additionalContext as string;
+  expect(context).toContain('画面の確認、計測');
+  expect(context).toContain('cctl remaining');
+  m.setRemaining(id, []);
+  await m.hook(id, hook('Stop'), sig());
+  expect(s(id)).toMatchObject({ status: 'done', tasks: [] });
+  expect(await m.hook(id, submit, sig())).toBeNull();
+});
+
 test('追加したものは呼び出し元の隣に、頼んだ順で並ぶ。層の指定もできる', () => {
   const p = card(), other = card();
   const a = m.addFrom(p, { title: 'a' }), b = m.addFrom(p, { title: 'b' }), c = m.addFrom(p, { title: 'c', layer: ['検索', '画面'] });

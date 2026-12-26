@@ -74,6 +74,7 @@ async function execute(m: Manager, c: Command): Promise<{ id?: string }> {
 async function agent(m: Manager, route: string, cardId: string, body: any, signal: AbortSignal): Promise<object | null> {
   if (route === '/agent/hook') return m.hook(cardId, body, signal);
   if (route === '/agent/overview') { m.setOverview(cardId, String(body.purpose ?? ''), String(body.background ?? '')); return {}; }
+  if (route === '/agent/remaining') { m.setRemaining(cardId, (body.left as unknown[]).map(String)); return {}; }
   if (route === '/agent/add') return { id: m.addFrom(cardId, body) };
   throw new HttpError(404);
 }

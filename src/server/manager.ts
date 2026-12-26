@@ -5,9 +5,9 @@ import { isDeepStrictEqual } from 'node:util';
 import type { Answer, Board, Decision, Session } from '../shared/types.ts';
 import { addSession, BoardError, ensureLayerPath, findContainer, remove } from './board.ts';
 import { buildOutput, parseDecision } from './decisions.ts';
-import { buildLaunch, OVERVIEW_REQUEST } from './launch.ts';
+import { buildLaunch, OVERVIEW_REQUEST, remainingNote } from './launch.ts';
 import { appRoot, cliMain } from './platform.ts';
-import { applyDecisions, applyExit, applyHook, type Effect, type HookInput, type Sound } from './status.ts';
+import { applyDecisions, applyExit, applyHook, remaining, type Effect, type HookInput, type Sound } from './status.ts';
 import { loadBoard, Saver } from './store.ts';
 import { Terminal } from './terminal.ts';
 
@@ -148,6 +148,11 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
     this.#put({ ...this.#session(id), purpose: purpose.trim(), background: background.trim() });
   }
 
+  setRemaining(id: string, left: string[]): void {
+    const tasks = left.map(x => x.trim()).filter(Boolean).map((subject, i) => ({ id: `r${i}`, subject, status: 'pending' as const }));
+    this.#put({ ...this.#session(id), tasks });
+  }
+
   async hook(cardId: string, h: HookInput, signal: AbortSignal): Promise<object | null> {
     const s = this.board.sessions[cardId];
     if (!s) return null;
@@ -167,9 +172,16 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
     this.#apply(applyHook(this.#session(cardId), h));
 
     const now = this.#session(cardId);
-    if (h.hook_event_name !== 'UserPromptSubmit' || h.agent_id || now.purpose || now.overviewRequested) return null;
-    this.#put({ ...now, overviewRequested: true });
-    return { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: OVERVIEW_REQUEST } };
+    if (h.hook_event_name !== 'UserPromptSubmit' || h.agent_id) return null;
+    const notes: string[] = [];
+    if (!now.purpose && !now.overviewRequested) {
+      this.#put({ ...now, overviewRequested: true });
+      notes.push(OVERVIEW_REQUEST);
+    }
+    // Claude Code のタスク一覧から来た残りは、Claude 自身が更新する
+    const left = remaining(now)?.filter(t => t.id.startsWith('r')).map(t => t.subject) ?? [];
+    if (left.length) notes.push(remainingNote(left));
+    return notes.length ? { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: notes.join('\n') } } : null;
   }
 
   #answeredInTerminal(d: Decision, h: HookInput): boolean {

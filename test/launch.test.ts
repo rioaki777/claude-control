@@ -46,14 +46,15 @@ test('PostToolUse は、どのツールでもちょうど1つの hook に当た�
   expect(hit('mcp__x__TaskCreate')).toEqual([true]);
 });
 
-test('許可するコマンドは2つだけ', () =>
-  expect(settings.permissions).toEqual({ allow: ['Bash(cctl overview:*)', 'Bash(cctl add:*)'] }));
+test('許可するコマンドは3つだけ', () =>
+  expect(settings.permissions).toEqual({ allow: ['Bash(cctl overview:*)', 'Bash(cctl add:*)', 'Bash(cctl remaining:*)'] }));
 
 test('環境変数。親の claude と端末の情報を引き継がず、利用者の設定は残す', () => {
   const { env } = buildLaunch(s, o, { CLAUDECODE: '1', CLAUDE_CODE_SESSION_ID: 'x', TERM_PROGRAM: 'iTerm.app', CLAUDE_CODE_USE_BEDROCK: '1', Path: '/usr/bin' });
   for (const k of ['CLAUDECODE', 'CLAUDE_CODE_SESSION_ID', 'TERM_PROGRAM']) expect(env).not.toHaveProperty(k);
+  expect(env).not.toHaveProperty('CLAUDE_CODE_ENABLE_TODO_TOOLS');
   expect(env).toMatchObject({
-    CLAUDE_CODE_USE_BEDROCK: '1', CLAUDE_CODE_ENABLE_TODO_TOOLS: '1', CCTL_URL: o.url, CCTL_TOKEN: 'tok', CCTL_MAIN: o.main, CCTL_NODE: process.execPath,
+    CLAUDE_CODE_USE_BEDROCK: '1', CCTL_URL: o.url, CCTL_TOKEN: 'tok', CCTL_MAIN: o.main, CCTL_NODE: process.execPath,
     TERM: 'xterm-256color', Path: `/app/bin${path.delimiter}/usr/bin`,
   });
 });

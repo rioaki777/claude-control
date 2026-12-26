@@ -8,11 +8,13 @@ const USAGE = `使い方:
   cctl start [--port 番号] [--no-open]
       アプリを起動し、画面を開きます。
 
-  次の2つは、アプリが起動したセッションの中で使います。
+  次の3つは、アプリが起動したセッションの中で使います。
   cctl add --title 題 [--purpose 目的] [--background 背景] [--layer 親/子] [--prompt 最初の指示]
       セッションを追加します。--layer を省くと、呼び出したセッションの隣に置きます。
   cctl overview --purpose 目的 [--background 背景・前提]
-      このセッションの概要を登録します。`;
+      このセッションの概要を登録します。
+  cctl remaining 残り1 [残り2 …]
+      残っている作業を登録します。なくなったら cctl remaining --none を実行します。`;
 
 const { CCTL_URL: url, CCTL_TOKEN: token } = process.env;
 
@@ -86,6 +88,13 @@ async function main([name, ...args]: string[]): Promise<void> {
     const { values: v } = parseArgs({ args, options: { purpose: text, background: text } });
     if (!v.purpose?.trim()) throw new Error('--purpose を指定してください');
     await call('/agent/overview', v);
+    console.log('登録しました');
+    return;
+  }
+  if (name === 'remaining') {
+    const { values: v, positionals } = parseArgs({ args, allowPositionals: true, options: { none: { type: 'boolean', default: false } } });
+    if (!v.none && !positionals.length) throw new Error('残っている作業を指定してください。なければ --none を付けてください');
+    await call('/agent/remaining', { left: v.none ? [] : positionals });
     console.log('登録しました');
     return;
   }
