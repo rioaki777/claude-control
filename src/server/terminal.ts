@@ -1,6 +1,13 @@
+import { spawn } from 'node:child_process';
 import serialize from '@xterm/addon-serialize';
 import headless from '@xterm/headless';
 import pty from 'node-pty';
+
+/** Windows の node-pty の kill は、別のプロセスの例外を端末に出すため使わない */
+function endTree(p: pty.IPty): void {
+  if (process.platform === 'win32') spawn('taskkill', ['/pid', String(p.pid), '/T', '/F'], { stdio: 'ignore' }).on('error', () => p.kill());
+  else p.kill();
+}
 
 export interface TerminalOptions { file: string; args: string[]; cwd: string; env: Record<string, string>; cols: number; rows: number }
 
@@ -16,7 +23,7 @@ export class Terminal {
   constructor(o: TerminalOptions) {
     this.#screen = new headless.Terminal({ cols: o.cols, rows: o.rows, scrollback: 5000, allowProposedApi: true });
     this.#screen.loadAddon(this.#serializer as never);
-    this.#pty = pty.spawn(o.file, o.args, { cwd: o.cwd, env: o.env, cols: o.cols, rows: o.rows, name: 'xterm-256color', useConptyDll: process.platform === 'win32' });
+    this.#pty = pty.spawn(o.file, o.args, { cwd: o.cwd, env: o.env, cols: o.cols, rows: o.rows, name: 'xterm-256color' });
     // 写しに反映し終えてから配るので、attach の時点で写しと続きがちょうどつながる
     this.#pty.onData(d => this.#screen.write(d, () => { for (const f of this.#listeners) f(d); }));
     // 端末への問い合わせには、画面が開いていればブラウザ側が答える
@@ -54,7 +61,7 @@ export class Terminal {
 
   async kill(): Promise<void> {
     if (this.#exited) return;
-    this.#pty.kill();
+    endTree(this.#pty);
     const late = setTimeout(() => { try { process.kill(this.pid, 'SIGKILL'); } catch { /* 終了済み */ } }, 3000);
     await Promise.race([this.#exit, new Promise(r => setTimeout(r, 5000).unref())]);
     clearTimeout(late);
