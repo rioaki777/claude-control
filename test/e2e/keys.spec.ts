@@ -1,7 +1,7 @@
 import type { Page } from '@playwright/test';
 import { expect, test } from './helpers.ts';
 
-const mod = 'Control+Alt';
+const mod = process.platform === 'darwin' ? 'Meta' : 'Control+Alt';
 const nav = (page: Page) => page.evaluate(() => (document.activeElement as HTMLElement).dataset.nav);
 const screen = (page: Page) => page.getByTestId('terminal').locator('.xterm-rows');
 

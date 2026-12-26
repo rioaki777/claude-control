@@ -89,7 +89,12 @@ export class ChromeWindow {
 
   /** 使用中で消せなければ、次の起動で消す */
   async #discard(dir: string): Promise<void> {
-    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }).catch(() => {});
+    for (let i = 0; i < 8; i++) {
+      await rm(dir, { recursive: true, force: true }).catch(() => {});
+      // 終わりかけの Chrome の補助プロセスが、消したあとに作り直すことがある
+      await sleep(250);
+      if (!existsSync(dir)) return;
+    }
   }
 
   async open(url: () => string): Promise<void> {
@@ -99,8 +104,7 @@ export class ChromeWindow {
     const ended = new Promise<void>(ok => p.once('exit', () => ok()).once('error', () => ok())).then(() => this.#discard(dir));
     this.#now = {
       async stop() {
-        p.kill();
-        // Mac の Chrome は、終了の合図だけでは残ることがある
+        (p.stdio[3] as Writable).write(`${JSON.stringify({ id: 0, method: 'Browser.close' })}\0`);
         const late = setTimeout(() => p.kill('SIGKILL'), 2000);
         await Promise.race([ended, sleep(6000)]);
         clearTimeout(late);
