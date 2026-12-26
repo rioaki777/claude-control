@@ -3,6 +3,9 @@ import serialize from '@xterm/addon-serialize';
 import unicode from '@xterm/addon-unicode11';
 import headless from '@xterm/headless';
 import pty from 'node-pty';
+import { prepareNodePty } from './platform.ts';
+
+prepareNodePty();
 
 /** Windows の node-pty の kill は、別のプロセスの例外を端末に出すため使わない */
 function endTree(p: pty.IPty): void {

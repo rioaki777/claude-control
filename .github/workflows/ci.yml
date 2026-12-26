@@ -24,6 +24,9 @@ jobs:
       - if: matrix.task == 'e2e'
         run: npx playwright install chromium
       - if: matrix.task != 'start'
+        env:
+          # 実際の Chrome で、専用のウィンドウの守りを確かめる
+          CCTL_CHROME: ${{ matrix.os == 'macos-latest' && '1' || '' }}
         run: npm run ${{ matrix.task }}
       - if: matrix.task == 'start'
         name: 導入の手順どおりに起動できるか

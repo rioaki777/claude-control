@@ -22,7 +22,7 @@
 macOS で使うことを想定しています。Node.js 22.12 以上、Git、Google Chrome と、ログイン済みの Claude Code が必要です。
 
 ```sh
-git clone <この repo の URL>
+git clone https://github.com/rioaki777/claude-control.git
 cd claude-control
 npm ci
 npm run build

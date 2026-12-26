@@ -53,9 +53,8 @@ async function start(args: string[]): Promise<void> {
   const { values } = parseArgs({ args, options: { port: { type: 'string', default: '47321' }, 'no-open': { type: 'boolean', default: false } } });
   const port = Number(values.port);
   if (!Number.isInteger(port) || port < 0 || port > 65535) throw new Error('--port には0から65535までの番号を指定してください');
-  const [{ Manager }, { startServer }, { appRoot, ChromeWindow, findClaude, openLink, prepareNodePty }] =
+  const [{ Manager }, { startServer }, { appRoot, ChromeWindow, findClaude, openLink }] =
     await Promise.all([import('../server/manager.ts'), import('../server/http.ts'), import('../server/platform.ts')]);
-  prepareNodePty();
   const fake = process.env.CCTL_CLAUDE;
   const home = process.env.CCTL_HOME || path.join(homedir(), '.claude-control');
   const manager = new Manager({ home, url: '', claude: fake ? JSON.parse(fake) : [findClaude()] });
