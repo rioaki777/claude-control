@@ -1,6 +1,6 @@
 node_modules/
 dist/
-spike/hooks.log
 test-results/
 playwright-report/
 .superpowers/
+.yomiyasu/

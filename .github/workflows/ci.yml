@@ -1,0 +1,39 @@
+name: CI
+on:
+  push:
+  pull_request:
+permissions:
+  contents: read
+jobs:
+  check:
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [macos-latest, windows-latest]
+        task: [typecheck, test, e2e, start]
+        exclude:
+          - { os: windows-latest, task: start }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with: { node-version: 24, cache: npm }
+      - run: npm ci
+      - run: npm run build
+      - if: matrix.task == 'e2e'
+        run: npx playwright install chromium
+      - if: matrix.task != 'start'
+        run: npm run ${{ matrix.task }}
+      - if: matrix.task == 'start'
+        name: 導入の手順どおりに起動できるか
+        env:
+          CCTL_HOME: ${{ runner.temp }}/cctl
+          CCTL_CLAUDE: '["node", "test/fake-claude.mjs"]'
+        run: |
+          npm link
+          cctl start --no-open > start.log 2>&1 &
+          for i in $(seq 20); do grep -q /login start.log && break; sleep 0.5; done
+          cat start.log
+          url=$(grep -o 'http[^ ]*/login[^ ]*' start.log)
+          test "$(curl -s -o /dev/null -w '%{http_code}' "$url")" = 302
