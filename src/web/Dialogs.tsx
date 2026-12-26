@@ -8,7 +8,7 @@ export type DialogState =
   | { kind: 'session'; parent: Layer }
   | { kind: 'edit'; id: string; name: string; what: 'repo' | 'layer' | 'session' };
 
-function Shell({ title, onClose, action, submit, children }: { title: string; onClose(): void; action: string; submit(f: FormData): Promise<unknown>; children: ReactNode }) {
+export function Shell({ title, onClose, action, submit, children }: { title: string; onClose(): void; action: string; submit(f: FormData): Promise<unknown>; children: ReactNode }) {
   const ref = useRef<HTMLDialogElement>(null), [error, setError] = useState('');
   useEffect(() => { ref.current!.showModal(); }, []);
   const onSubmit = (e: SubmitEvent<HTMLFormElement>) => {

@@ -6,6 +6,13 @@ import { Decisions } from './Decisions.tsx';
 import { allSessions, isStopped, leftLabel, STATUS } from './labels.ts';
 import { Term } from './Term.tsx';
 
+/** 最初の判断項目の操作にフォーカスを置く。項目がなければ false */
+export function focusDecision(): boolean {
+  const e = document.querySelector<HTMLElement>('.decision input, .decision button');
+  e?.focus();
+  return !!e;
+}
+
 function Summary({ s, onError }: { s: Session; onError(message: string): void }) {
   const [edit, setEdit] = useState(false);
   const save = (e: SubmitEvent<HTMLFormElement>) => {
@@ -31,8 +38,8 @@ export function Detail({ board, s, onOpen, onBack }: { board: Board; s: Session;
   const [run, setRun] = useState(0), [error, setError] = useState(''), focus = useRef(() => {});
   const others = allSessions(board).filter(x => x.id !== s.id && isStopped(x)), waiting = s.decisions.length > 0;
 
-  // 判断項目がなければ、すぐに入力できるようにする
-  useEffect(() => { if (!waiting) focus.current(); }, [run]);
+  // 判断項目があればその最初の操作に、なければ端末にフォーカスを置く
+  useEffect(() => { if (!waiting || !focusDecision()) focus.current(); }, [run]);
   // 見ている間に終わった分は、確認済みにする
   useEffect(() => {
     const check = () => { if (!s.seen && document.visibilityState === 'visible') void send({ type: 'open', id: s.id }).catch(() => {}); };

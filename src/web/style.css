@@ -86,3 +86,4 @@ summary { cursor: pointer; font-weight: 600; }
 .option small { display: block; color: var(--sub); }
 .free { margin-top: 6px; }
 .ok { color: var(--done); }
+.hint { color: var(--sub); font-size: 13px; }
