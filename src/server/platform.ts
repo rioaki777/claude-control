@@ -1,5 +1,6 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync } from 'node:fs';
+import { rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
 import type { Readable, Writable } from 'node:stream';
@@ -83,11 +84,12 @@ export class ChromeWindow {
     this.#app = app;
     this.#extra = extra;
     mkdirSync(home, { recursive: true });
-    for (const f of readdirSync(home)) if (f.startsWith('chrome-')) this.#discard(path.join(home, f));
+    for (const f of readdirSync(home)) if (f.startsWith('chrome-')) void this.#discard(path.join(home, f));
   }
 
-  #discard(dir: string): void {
-    try { rmSync(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 100 }); } catch { /* 使用中なら次の起動で消す */ }
+  /** 使用中で消せなければ、次の起動で消す */
+  async #discard(dir: string): Promise<void> {
+    await rm(dir, { recursive: true, force: true, maxRetries: 10, retryDelay: 50 }).catch(() => {});
   }
 
   async open(url: () => string): Promise<void> {
@@ -95,7 +97,15 @@ export class ChromeWindow {
     const dir = mkdtempSync(path.join(this.#home, 'chrome-'));
     const p = spawn(this.#chrome, [...chromeArgs(dir, this.#app), ...this.#extra], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
     const ended = new Promise<void>(ok => p.once('exit', () => ok()).once('error', () => ok())).then(() => this.#discard(dir));
-    this.#now = { stop: () => { p.kill(); return Promise.race([ended, sleep(3000)]); } };
+    this.#now = {
+      async stop() {
+        p.kill();
+        // Mac の Chrome は、終了の合図だけでは残ることがある
+        const late = setTimeout(() => p.kill('SIGKILL'), 2000);
+        await Promise.race([ended, sleep(6000)]);
+        clearTimeout(late);
+      },
+    };
     const failed = (): never => { throw new Error('専用の Chrome で画面を開けませんでした。Enter を押すと、もう一度開きます。'); };
     await Promise.race([navigate(p, url), ended.then(failed), sleep(15_000, undefined, { ref: false }).then(failed)]);
   }
