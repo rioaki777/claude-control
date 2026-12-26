@@ -1,0 +1,39 @@
+# hooks の動作確認の記録
+
+Windows の Claude Code 2.1.358（Sonnet 5.6）で、架空の repo を使って確かめた結果です。
+
+## 起動
+
+- `--settings` で渡した hooks は、利用者とプラグインの hooks と一緒に動く。
+- 初めて開くフォルダでは、信頼するかを尋ねる画面が先に出る。この画面が出ている間、hook は動かない。
+- `--resume` では `session_id` が変わらず、`SessionStart` の `source` は `resume` になる。
+- `/clear` では `SessionEnd`（`reason: "clear"`）のあとに `SessionStart`（`source: "clear"`）が届き、`session_id` が変わる。
+- 存在しない ID を `--resume` に渡すと、すぐに終了する。
+- `UserPromptSubmit` の `additionalContext` で概要の登録を頼むと、`cctl overview` が実行された。`permissions.allow` に `Bash(cctl overview:*)` があれば確認は出ない。
+
+## 質問（`PreToolUse`、`tool_name: "AskUserQuestion"`）
+
+- `permissionDecision: "allow"` と `updatedInput.answers` で答えられる。複数選択は文字列の配列、自由記述は任意の文字列で渡せる。
+- hook が待っている間、質問の画面は端末に出ない。何も出力せずに終わると、普段の画面が出る。このとき `PermissionRequest`（`tool_name: "AskUserQuestion"`）も届く。
+- 待っている間に Esc を押すと `Interrupt` が届き、hook は途中で終わる。
+
+## 許可（`PermissionRequest`）
+
+- hook が待っている間も、許可の画面が端末に出る。どちらからでも答えられる。
+- 端末で許可すると `PostToolUse` が届くが、待っている hook は終わらない。`tool_name` と `tool_input` が同じ `PostToolUse` が届いたら、アプリが判断項目を消す必要がある。
+- 計画の承認は `tool_name: "ExitPlanMode"` で届き、`tool_input.plan` に計画の全文が入る。
+
+## タスク一覧
+
+- Opus 4.7、Sonnet 4.6、Haiku 4.5 より新しいモデルでは、タスク一覧のツールが初めは使えない。環境変数 `CLAUDE_CODE_ENABLE_TODO_TOOLS=1` を渡すと使える（[公式の説明](https://code.claude.com/docs/en/tools-reference.md)）。
+- 作成: `PostToolUse`、`TaskCreate`、`tool_response: {"task": {"id": "1", "subject": "下調べ"}}`
+- 更新: `PostToolUse`、`TaskUpdate`、`tool_input: {"taskId": "1", "status": "completed"}`。削除は `status: "deleted"`。
+
+## 番の終わり
+
+- `Stop`: `{"stop_hook_active": false, "last_assistant_message": "…", "background_tasks": [], "session_crons": []}`
+- バックグラウンドのサブエージェントが動いていると、`background_tasks` に `{"type": "subagent", "status": "running"}` が入る。終わると `UserPromptSubmit` から次の番が始まる。
+- `Interrupt`: `{"source": "user", "reason": "stop", "via": "terminal"}`
+- `agent_id` が付いた `SubagentStop` は、サブエージェントを使っていないときにも届く。
+
+`StopFailure` は再現していない。公式ドキュメントの記載に従って扱う。
