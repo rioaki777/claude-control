@@ -1,4 +1,4 @@
-# claude-controll
+# claude-control
 
 複数の Claude Code を1つの画面で管理する、手元で動く Web アプリです。どのセッションが何のために何をしているか、どれが止まっているかを一覧で確かめ、必要なものを開いて作業できます。
 
@@ -23,7 +23,7 @@ macOS で使うことを想定しています。Node.js 22.12 以上、Git、Goo
 
 ```sh
 git clone <この repo の URL>
-cd claude-controll
+cd claude-control
 npm ci
 npm run build
 npm link
@@ -96,7 +96,7 @@ Claude Code は作業を残して終えるときに残りを登録します。�
 
 - この画面からは任意のコマンドを実行できます。起動時に表示される URL には合言葉が含まれるため、ほかの人に渡さないでください。
 - アプリは同じ PC の中からの接続だけを受け付けます。
-- repo の一覧、題、目的、背景、残っている作業は `~/.claude-controll` に保存します。会話の履歴は Claude Code が普段の場所に保存します。
+- repo の一覧、題、目的、背景、残っている作業は `~/.claude-control` に保存します。会話の履歴は Claude Code が普段の場所に保存します。
 
 ## Mac で確かめること
 

@@ -1,5 +1,5 @@
 {
-  "name": "claude-controll",
+  "name": "claude-control",
   "version": "0.1.0",
   "description": "複数の Claude Code を1画面で管理する、手元で動く Web アプリ",
   "license": "MIT",

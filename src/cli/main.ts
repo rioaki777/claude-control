@@ -56,7 +56,7 @@ async function start(args: string[]): Promise<void> {
     await Promise.all([import('../server/manager.ts'), import('../server/http.ts'), import('../server/platform.ts')]);
   prepareNodePty();
   const fake = process.env.CCTL_CLAUDE;
-  const manager = new Manager({ home: process.env.CCTL_HOME || path.join(homedir(), '.claude-controll'), url: '', claude: fake ? JSON.parse(fake) : [findClaude()] });
+  const manager = new Manager({ home: process.env.CCTL_HOME || path.join(homedir(), '.claude-control'), url: '', claude: fake ? JSON.parse(fake) : [findClaude()] });
   const server = await startServer({ manager, port, webDir: path.join(appRoot, 'dist/web') }).catch(e => {
     throw e.code === 'EADDRINUSE' ? new Error(`すでに起動しているか、ポート ${port} が使われています`) : e;
   });
