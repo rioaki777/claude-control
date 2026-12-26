@@ -1,0 +1,64 @@
+:root {
+  color-scheme: light dark;
+  --bg: light-dark(#fff, #0e1a2a); --panel: light-dark(#f2f5f7, #14243a); --ink: light-dark(#10223a, #e6eef6); --sub: light-dark(#53647a, #9db0c5);
+  --line: light-dark(#d5dde4, #2a3f59); --stop: light-dark(#b84a00, #ff9a4d); --stop-bg: light-dark(#fff0e4, #3a2413);
+  --done: light-dark(#0b6fa8, #6cc3f2); --done-bg: light-dark(#e6f4fc, #10304a); --bad: light-dark(#b3261e, #ff8a80);
+}
+* { box-sizing: border-box; min-width: 0; }
+html, body, #root { height: 100%; margin: 0; }
+#root { display: flex; flex-direction: column; }
+body { background: var(--bg); color: var(--ink); font: 14px/1.45 -apple-system, "Hiragino Sans", "Yu Gothic UI", Meiryo, sans-serif; }
+button, input, textarea, select { font: inherit; color: inherit; }
+button { cursor: pointer; background: none; border: 1px solid var(--line); border-radius: 6px; padding: 5px 12px; text-align: start; }
+button:disabled { opacity: .5; cursor: default; }
+:focus-visible { outline: 3px solid var(--done); outline-offset: 1px; }
+h1, h2, p, dl, ul { margin: 0; }
+.row { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
+.end { justify-content: flex-end; }
+.primary { background: var(--ink); color: var(--bg); border-color: var(--ink); }
+.danger { color: var(--bad); border-color: var(--bad); }
+.error { color: var(--bad); }
+.link { border: 0; padding: 0; color: var(--done); }
+.icon { border: 0; padding: 0 6px; color: var(--sub); font-size: 12px; }
+.icon:hover, .link:hover { text-decoration: underline; }
+
+.top { display: flex; gap: 16px; align-items: center; padding: 7px 16px; background: var(--panel); border-bottom: 1px solid var(--line); flex-wrap: wrap; }
+.top h1 { font-size: 15px; flex: 1; }
+.need, .status { font-weight: 600; }
+.need { color: var(--stop); }
+.offline { background: var(--stop-bg); color: var(--stop); padding: 8px 16px; font-weight: 600; }
+
+.overview { flex: 1; overflow: auto; padding: 4px 16px 6px; }
+.empty { padding: 32px 0 16px; color: var(--sub); }
+.repo + .repo { border-top: 1px solid var(--line); margin-top: 5px; padding-top: 3px; }
+.layer { padding-left: 14px; }
+.head { display: flex; align-items: center; }
+.toggle { border: 0; padding: 2px 6px 2px 0; font-weight: 600; }
+.repo > .head > .toggle { font-size: 15px; }
+.toggle::before { content: "▸" / ""; display: inline-block; width: 16px; color: var(--sub); }
+.toggle[aria-expanded=true]::before { content: "▾" / ""; }
+.toggle small { color: var(--sub); font-weight: 400; }
+.toggle.attention { color: var(--stop); outline: 2px solid var(--stop); border-radius: 6px; padding-inline: 6px; margin-block: 2px; }
+.toggle.attention:focus-visible { outline: 3px solid var(--done); }
+.repo > .inside > .cards { padding-left: 14px; }
+.cards { display: grid; grid-template-columns: repeat(auto-fill, minmax(min(290px, 100%), 1fr)); gap: 6px; align-items: start; margin-bottom: 3px; }
+.card { border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; box-shadow: inset 0 0 0 1px transparent; }
+.card.attention { border-color: var(--stop); box-shadow: inset 0 0 0 2px var(--stop); background: var(--stop-bg); }
+.card.attention .status { color: var(--stop); }
+.card.s-done.attention { border-color: var(--done); box-shadow: inset 0 0 0 2px var(--done); background: var(--done-bg); }
+.card.s-done.attention .status { color: var(--done); }
+.card .main { display: block; width: 100%; border: 0; padding: 0; }
+.card strong { display: block; font-size: 15px; overflow-wrap: anywhere; }
+.meta, .foot { display: flex; justify-content: space-between; font-size: 12px; color: var(--sub); }
+.add-repo { margin-top: 6px; padding-block: 2px; color: var(--sub); }
+dl { font-size: 13px; } dt { color: var(--sub); font-size: 12px; font-weight: 600; } dd { margin: 0 0 4px; overflow-wrap: anywhere; white-space: pre-wrap; }
+dd ul { padding-left: 18px; }
+
+dialog { width: min(520px, calc(100vw - 32px)); border: 1px solid var(--line); border-radius: 10px; background: var(--bg); color: var(--ink); padding: 18px; }
+dialog::backdrop { background: #0008; }
+form { display: grid; gap: 12px; }
+form h2 { font-size: 16px; }
+label { display: grid; gap: 3px; font-size: 13px; color: var(--sub); }
+input, textarea, select { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; font-size: 14px; }
+.confirm { display: grid; gap: 8px; border: 1px solid var(--bad); border-radius: 6px; padding: 10px; }
+form > .danger, .confirm .danger { justify-self: start; }
