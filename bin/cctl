@@ -1,0 +1,2 @@
+#!/bin/sh
+exec "$CCTL_NODE" "$CCTL_MAIN" "$@"

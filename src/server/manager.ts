@@ -1,0 +1,198 @@
+import { randomUUID } from 'node:crypto';
+import { EventEmitter } from 'node:events';
+import path from 'node:path';
+import { isDeepStrictEqual } from 'node:util';
+import type { Answer, Board, Decision, Session } from '../shared/types.ts';
+import { addSession, BoardError, ensureLayerPath, findContainer, remove } from './board.ts';
+import { buildOutput, parseDecision } from './decisions.ts';
+import { buildLaunch, OVERVIEW_REQUEST } from './launch.ts';
+import { appRoot, cliMain } from './platform.ts';
+import { applyDecisions, applyExit, applyHook, type Effect, type HookInput, type Sound } from './status.ts';
+import { loadBoard, Saver } from './store.ts';
+import { Terminal } from './terminal.ts';
+
+/** resolve がないものは、回答を端末に任せて表示だけをする */
+interface Pending { cardId: string; input: HookInput; resolve?: (out: object | null) => void }
+interface NewSession { title: string; purpose?: string; background?: string; prompt?: string }
+
+export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Sound] }> {
+  board: Board;
+  /** hook の宛先。サーバーの起動後に決まる */
+  url: string;
+  #claude: [string, ...string[]];
+  #saver: Saver;
+  #terminals = new Map<string, Terminal>();
+  #tokens = new Map<string, string>();
+  #pending = new Map<string, Pending>();
+  #closing = false;
+
+  constructor(o: { home: string; url: string; claude: [string, ...string[]] }) {
+    super();
+    this.board = loadBoard(o.home);
+    this.url = o.url;
+    this.#claude = o.claude;
+    this.#saver = new Saver(o.home);
+  }
+
+  update(f: (b: Board) => Board): void {
+    this.board = f(this.board);
+    this.#saver.schedule(this.board);
+    this.emit('board', this.board);
+  }
+
+  terminal(id: string): Terminal | undefined { return this.#terminals.get(id); }
+  cardByToken(token: string): string | null { return this.#tokens.get(token) ?? null; }
+
+  #session(id: string): Session {
+    const s = this.board.sessions[id];
+    if (!s) throw new BoardError('セッションが見つかりません');
+    return s;
+  }
+
+  #put(s: Session): void { this.update(b => ({ ...b, sessions: { ...b.sessions, [s.id]: s } })); }
+
+  /** 状態の変化を反映し、消えた判断項目の hook を終わらせる */
+  #apply({ session, sound }: Effect): void {
+    for (const [id, p] of this.#pending)
+      if (p.cardId === session.id && !session.decisions.some(d => d.id === id)) { this.#pending.delete(id); p.resolve?.(null); }
+    this.#put(session);
+    if (sound) this.emit('sound', session.id, sound);
+  }
+
+  // --- 追加、起動、終了 ---
+
+  /** 起動せずに置く */
+  place(containerId: string, init: NewSession & { parentId?: string }, after?: string): string {
+    const r = addSession(this.board, containerId, init, after);
+    this.update(() => r.board);
+    return r.id;
+  }
+
+  create(containerId: string, init: NewSession): string {
+    const id = this.place(containerId, init);
+    this.#launch(id, init.prompt);
+    return id;
+  }
+
+  addFrom(cardId: string, init: NewSession & { layer?: string[] }): string {
+    if (this.#session(cardId).parentId) throw new BoardError('追加されたセッションからは追加できません');
+    const children = Object.values(this.board.sessions).filter(s => s.parentId === cardId), limit = this.board.settings.addLimit;
+    if (children.filter(s => s.status !== 'done').length >= limit)
+      throw new BoardError(`同時に追加できるのは${limit}件までです。完了したセッションを待つか、不要なものを閉じてください`);
+    const { repoId, containerId } = findContainer(this.board, cardId);
+    let to = containerId;
+    if (init.layer?.length) {
+      const r = ensureLayerPath(this.board, repoId, init.layer);
+      this.update(() => r.board);
+      to = r.id;
+    }
+    const near = children.filter(s => findContainer(this.board, s.id).containerId === to).at(-1)?.id ?? cardId;
+    const id = this.place(to, { ...init, parentId: cardId }, near);
+    this.#launch(id, init.prompt);
+    return id;
+  }
+
+  open(id: string): void {
+    const s = this.#session(id);
+    if (!s.seen) this.#put({ ...s, seen: true });
+    if (!this.#terminals.has(id)) this.#launch(id);
+  }
+
+  #launch(id: string, prompt?: string): void {
+    const s = this.#session(id), token = randomUUID();
+    const repo = this.board.repos.find(r => r.id === findContainer(this.board, id).repoId)!;
+    const unix = (f: string) => f.replaceAll('\\', '/');
+    const { args, env } = buildLaunch(s, {
+      url: this.url, token, prompt, main: unix(cliMain), bin: path.join(appRoot, 'bin'),
+      hookCommand: `"${unix(process.execPath)}" "${unix(cliMain)}" hook`,
+    });
+    const [file, ...first] = this.#claude;
+    const t = new Terminal({ file, args: [...first, ...args], cwd: repo.path, env, cols: 120, rows: 40 });
+    this.#terminals.set(id, t);
+    this.#tokens.set(token, id);
+    this.#put({ ...this.#session(id), status: 'idle' });
+    void t.exited.then(() => {
+      this.#tokens.delete(token);
+      if (this.#terminals.get(id) === t) this.#terminals.delete(id);
+      const now = this.board.sessions[id];
+      if (!now || this.#closing) return;
+      const lost = now.hasConversation && t.text().includes('No conversation found');
+      this.#apply(applyExit(lost ? { ...now, hasConversation: false, claudeSessionId: randomUUID() } : now));
+    });
+  }
+
+  async close(id: string): Promise<void> {
+    const s = this.#session(id), t = this.#terminals.get(id);
+    this.#apply({ session: { ...s, decisions: [] }, sound: null });
+    this.#terminals.delete(id);
+    this.update(b => remove(b, id));
+    await t?.kill();
+  }
+
+  async shutdown(): Promise<void> {
+    this.#closing = true;
+    for (const p of this.#pending.values()) p.resolve?.(null);
+    this.#pending.clear();
+    await Promise.all([...this.#terminals.values()].map(t => t.kill()));
+    await this.#saver.flush();
+  }
+
+  // --- claude からの通知と、画面からの回答 ---
+
+  setOverview(id: string, purpose: string, background: string): void {
+    this.#put({ ...this.#session(id), purpose: purpose.trim(), background: background.trim() });
+  }
+
+  async hook(cardId: string, h: HookInput, signal: AbortSignal): Promise<object | null> {
+    const s = this.board.sessions[cardId];
+    if (!s) return null;
+
+    const d = parseDecision(randomUUID(), h);
+    if (d) {
+      const wait = d.kind !== 'plan';
+      return new Promise(resolve => {
+        this.#pending.set(d.id, { cardId, input: h, resolve: wait ? resolve : undefined });
+        this.#apply(applyDecisions(s, [...s.decisions, d]));
+        if (!wait) return resolve(null);
+        signal.addEventListener('abort', () => this.#drop(cardId, x => x.id === d.id), { once: true });
+      });
+    }
+
+    if (h.hook_event_name === 'PostToolUse') this.#drop(cardId, x => this.#answeredInTerminal(x, h));
+    this.#apply(applyHook(this.#session(cardId), h));
+
+    const now = this.#session(cardId);
+    if (h.hook_event_name !== 'UserPromptSubmit' || h.agent_id || now.purpose || now.overviewRequested) return null;
+    this.#put({ ...now, overviewRequested: true });
+    return { hookSpecificOutput: { hookEventName: 'UserPromptSubmit', additionalContext: OVERVIEW_REQUEST } };
+  }
+
+  #answeredInTerminal(d: Decision, h: HookInput): boolean {
+    const p = this.#pending.get(d.id)?.input;
+    if (!p || p.tool_name !== h.tool_name || p.agent_id !== h.agent_id) return false;
+    return d.kind === 'plan' || isDeepStrictEqual(p.tool_input, h.tool_input);
+  }
+
+  #drop(cardId: string, which: (d: Decision) => boolean): void {
+    const s = this.board.sessions[cardId], rest = s?.decisions.filter(d => !which(d));
+    if (s && rest!.length < s.decisions.length) this.#apply(applyDecisions(s, rest!));
+  }
+
+  answer(cardId: string, decisionId: string, a: Answer): void {
+    const s = this.#session(cardId), p = this.#pending.get(decisionId), d = s.decisions.find(x => x.id === decisionId);
+    if (!p || !d) throw new BoardError('この項目はすでに回答済みです');
+    if (a.kind !== 'terminal') {
+      if (!p.resolve || a.kind !== d.kind) throw new BoardError('この項目はターミナルで答えてください');
+      if (a.kind === 'question' && d.kind === 'question') {
+        if (d.items.some(i => !i.answerable)) throw new BoardError('この項目はターミナルで答えてください');
+        if (d.items.some(i => !a.answers[i.key]?.some(v => v.trim()))) throw new BoardError('すべての項目に答えてください');
+      }
+    }
+    this.#pending.delete(decisionId);
+    const e = applyDecisions(s, s.decisions.filter(x => x.id !== decisionId));
+    // 端末で答える間は、まだ止まっている
+    if (a.kind === 'terminal' && e.session.status === 'working') e.session.status = s.status;
+    this.#apply(e);
+    p.resolve?.(buildOutput(p.input, a));
+  }
+}

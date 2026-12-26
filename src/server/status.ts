@@ -31,6 +31,8 @@ export function applyHook(s: Session, h: HookInput): Effect {
         Object.assign(next, { purpose: '', background: '', tasks: null, overviewRequested: false, hasConversation: false });
       return quiet({ ...next, status: 'idle', decisions: [] });
     case 'UserPromptSubmit':
+      // サブエージェントの報告で始まった番では、ほかのサブエージェントが許可を待っていることがある
+      if (s.decisions.length && /^\s*<(agent-message|task-notification)/.test(String(h.prompt ?? ''))) return quiet(next);
       return quiet({ ...next, status: 'working', hasConversation: true, decisions: [] });
     case 'PostToolUse': {
       const tasks = applyTask(s.tasks, h);
@@ -40,7 +42,7 @@ export function applyHook(s: Session, h: HookInput): Effect {
     }
     case 'Stop': {
       const agents = (h.background_tasks ?? []) as { type?: string; status?: string }[];
-      if (agents.some(t => t.type === 'subagent' && t.status === 'running')) return quiet({ ...next, status: 'working', decisions: [] });
+      if (agents.some(t => t.type === 'subagent' && t.status === 'running')) return quiet({ ...next, status: s.decisions.length ? s.status : 'working' });
       return remaining(s)?.length ? halt(next, 'reply', 'attention') : halt(next, 'done', 'done');
     }
     case 'StopFailure':
@@ -56,7 +58,7 @@ function applyTask(tasks: TaskItem[] | null, h: HookInput): TaskItem[] | null {
   const input = h.tool_input ?? {};
   if (h.tool_name === 'TaskCreate') {
     const t = h.tool_response?.task;
-    return t?.id ? [...(tasks ?? []).filter(x => x.id !== String(t.id)), { id: String(t.id), subject: String(t.subject ?? input.subject ?? ''), status: 'pending' }] : tasks;
+    return t?.id && !tasks?.some(x => x.id === String(t.id)) ? [...(tasks ?? []), { id: String(t.id), subject: String(t.subject ?? input.subject ?? ''), status: 'pending' }] : tasks;
   }
   if (h.tool_name === 'TaskUpdate') {
     if (h.tool_response?.success === false) return tasks;

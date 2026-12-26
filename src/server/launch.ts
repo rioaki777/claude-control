@@ -1,0 +1,51 @@
+import path from 'node:path';
+import type { Session } from '../shared/types.ts';
+
+export const SYSTEM_PROMPT = `あなたはセッション管理アプリの中で動いています。
+- 人の判断が必要なときは、文章で尋ねずに AskUserQuestion を使ってください。question は「前提: 」「判断: 」「推奨の理由: 」で始まる3行で書き、推奨する選択肢を先頭に置いて label の末尾に「（推奨）」を付けてください。
+- 手順が複数ある作業ではタスク一覧を作り、進み具合を更新してください。作業を残して終えるときは、残りも一覧に入れてください。
+- 作業を別のセッションに分けるよう指示されたときは、\`cctl add --title <題> --purpose <目的> --background <背景> --prompt <最初の指示>\` を使ってください。置く層は \`--layer 親/子\` で指定できます。`;
+
+export const OVERVIEW_REQUEST =
+  '作業を始める前に、このタスクの目的と、背景・前提を、それぞれ100文字以内で `cctl overview --purpose <目的> --background <背景・前提>` を使って登録してください。登録したことを利用者に報告する必要はありません。';
+
+/** 親の claude と端末から引き継ぐと、入れ子の実行や別の端末と見なされるもの */
+const DROP = /^(CLAUDECODE|CLAUDE_PID|CLAUDE_EFFORT|CLAUDE_PLUGIN_DATA|AI_AGENT|TERM_PROGRAM.*|CLAUDE_CODE_(ENTRYPOINT|EXECPATH|SESSION_.*|CHILD_.*|BRIDGE_.*|MESSAGING_.*|STARTER_.*))$/;
+const TASK_TOOLS = 'TaskCreate|TaskUpdate|TodoWrite';
+const DAY = 86400;
+
+export interface LaunchOptions { url: string; token: string; hookCommand: string; main: string; bin: string; prompt?: string }
+
+export function buildLaunch(s: Session, o: LaunchOptions, base: NodeJS.ProcessEnv = process.env): { args: string[]; env: Record<string, string> } {
+  const run = (extra: object = {}) => [{ type: 'command', command: o.hookCommand, ...extra }];
+  const always = [{ hooks: run() }];
+  const settings = {
+    hooks: {
+      SessionStart: always, UserPromptSubmit: always, Stop: always, StopFailure: always, Interrupt: always,
+      PreToolUse: [{ matcher: 'AskUserQuestion', hooks: run({ timeout: DAY }) }],
+      PermissionRequest: [{ hooks: run({ timeout: DAY }) }],
+      PostToolUse: [
+        { matcher: TASK_TOOLS, hooks: run() },
+        // 端末で回答されたことを知るため。作業を待たせないよう async にする
+        { matcher: `(?!(?:${TASK_TOOLS})$).*`, hooks: run({ async: true }) },
+      ],
+    },
+    permissions: { allow: ['Bash(cctl overview:*)', 'Bash(cctl add:*)'] },
+  };
+  const args = [
+    s.hasConversation ? '--resume' : '--session-id', s.claudeSessionId,
+    '--settings', JSON.stringify(settings),
+    '--append-system-prompt', SYSTEM_PROMPT,
+    ...(o.prompt?.trim() ? ['--', o.prompt] : []),
+  ];
+
+  const env: Record<string, string> = {};
+  for (const [k, v] of Object.entries(base)) if (v !== undefined && !DROP.test(k)) env[k] = v;
+  const pathKey = Object.keys(env).find(k => k.toUpperCase() === 'PATH') ?? 'PATH';
+  env[pathKey] = o.bin + path.delimiter + (env[pathKey] ?? '');
+  Object.assign(env, {
+    TERM: 'xterm-256color', COLORTERM: 'truecolor', CLAUDE_CODE_ENABLE_TODO_TOOLS: '1',
+    CCTL_URL: o.url, CCTL_TOKEN: o.token, CCTL_NODE: process.execPath, CCTL_MAIN: o.main,
+  });
+  return { args, env };
+}
