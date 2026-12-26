@@ -62,3 +62,27 @@ label { display: grid; gap: 3px; font-size: 13px; color: var(--sub); }
 input, textarea, select { background: var(--panel); color: var(--ink); border: 1px solid var(--line); border-radius: 6px; padding: 6px 8px; width: 100%; font-size: 14px; }
 .confirm { display: grid; gap: 8px; border: 1px solid var(--bad); border-radius: 6px; padding: 10px; }
 form > .danger, .confirm .danger { justify-self: start; }
+
+.detail { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+.others { display: flex; gap: 8px; align-items: center; padding: 6px 16px; border-bottom: 1px solid var(--line); overflow-x: auto; white-space: nowrap; }
+.others button { border: 2px solid var(--stop); background: var(--stop-bg); padding: 3px 10px; flex: none; }
+.title { display: flex; gap: 14px; align-items: baseline; padding: 8px 16px; flex-wrap: wrap; }
+.title h2 { font-size: 17px; overflow-wrap: anywhere; }
+.info { flex: 0 1 auto; min-height: 0; overflow: auto; padding: 2px 16px 10px; display: grid; gap: 8px; }
+.info > * { max-width: 1000px; }
+.term { flex: 1 1 0; min-height: 200px; background: #10223a; padding: 8px 0 8px 10px; overflow: hidden; }
+summary { cursor: pointer; font-weight: 600; }
+.summary, .decision { border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; }
+.summary form { max-width: 640px; margin-top: 6px; }
+.decision { border: 2px solid var(--stop); }
+.decision h3 { margin: 0 0 6px; font-size: 14px; }
+.decision details { border-top: 1px solid var(--line); margin-top: 6px; padding-top: 5px; }
+.decision details summary { font-size: 13px; color: var(--sub); }
+.decision .text { white-space: pre-wrap; overflow-wrap: anywhere; padding-left: 16px; }
+.decision pre { margin: 0 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; max-height: 260px; overflow: auto; font: 13px/1.5 Menlo, Consolas, monospace; }
+.option { display: flex; gap: 8px; align-items: baseline; color: var(--ink); font-size: 14px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; margin: 4px 0; white-space: normal; cursor: pointer; }
+.option:has(:checked) { border-color: var(--done); background: var(--done-bg); }
+.option input { width: auto; }
+.option small { display: block; color: var(--sub); }
+.free { margin-top: 6px; }
+.ok { color: var(--done); }

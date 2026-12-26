@@ -1,5 +1,6 @@
 import { spawn } from 'node:child_process';
 import serialize from '@xterm/addon-serialize';
+import unicode from '@xterm/addon-unicode11';
 import headless from '@xterm/headless';
 import pty from 'node-pty';
 
@@ -23,6 +24,8 @@ export class Terminal {
   constructor(o: TerminalOptions) {
     this.#screen = new headless.Terminal({ cols: o.cols, rows: o.rows, scrollback: 5000, allowProposedApi: true });
     this.#screen.loadAddon(this.#serializer as never);
+    this.#screen.loadAddon(new unicode.Unicode11Addon() as never);
+    this.#screen.unicode.activeVersion = '11';
     this.#pty = pty.spawn(o.file, o.args, { cwd: o.cwd, env: o.env, cols: o.cols, rows: o.rows, name: 'xterm-256color' });
     // 写しに反映し終えてから配るので、attach の時点で写しと続きがちょうどつながる
     this.#pty.onData(d => this.#screen.write(d, () => { for (const f of this.#listeners) f(d); }));

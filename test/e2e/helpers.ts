@@ -21,6 +21,8 @@ export class AppDriver {
   async start() { this.server = await startServer({ manager: this.m, port: 0, webDir: path.resolve('dist/web') }); }
   async stop() { await this.m.shutdown(); await this.server.close(); }
   async restart() { await this.stop(); this.m = this.#manager(); await this.start(); }
+  /** fake-claude に SessionStart を送らせない。起動前に判断項目を置くテストで使う */
+  quiet() { process.env.FAKE_QUIET = '1'; return this; }
   async show() { await this.page.goto(this.server.loginUrl); }
 
   repo(name: string, dir = this.home): string {
@@ -71,6 +73,7 @@ export const test = base.extend<{ app: AppDriver }>({
     page.on('pageerror', e => errors.push(e.message));
     await app.start();
     await use(app);
+    delete process.env.FAKE_QUIET;
     await app.stop();
     if (errors.length) throw new Error(`画面でエラーが起きました: ${errors.join(' / ')}`);
   },
