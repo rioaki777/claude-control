@@ -1,0 +1,79 @@
+import { remaining } from '../shared/session.ts';
+import type { Decision, Session, Status, TaskItem } from '../shared/types.ts';
+
+export { needsAttention, remaining } from '../shared/session.ts';
+
+/** hook の標準入力。形は docs/findings.md を参照 */
+export interface HookInput {
+  hook_event_name: string;
+  session_id: string;
+  agent_id?: string;
+  tool_name?: string;
+  tool_input?: any;
+  tool_response?: any;
+  source?: string;
+  [k: string]: unknown;
+}
+
+export type Sound = 'attention' | 'done';
+export interface Effect { session: Session; sound: Sound | null }
+
+const quiet = (session: Session): Effect => ({ session, sound: null });
+const halt = (s: Session, status: Status, sound: Sound | null): Effect => ({ session: { ...s, status, seen: false, decisions: [] }, sound });
+
+export function applyHook(s: Session, h: HookInput): Effect {
+  if (h.agent_id) return quiet(s);
+  const next: Session = { ...s, claudeSessionId: h.session_id };
+  switch (h.hook_event_name) {
+    case 'SessionStart':
+      if (h.source === 'compact') return quiet(next);
+      if (h.source === 'clear')
+        Object.assign(next, { purpose: '', background: '', tasks: null, overviewRequested: false, hasConversation: false });
+      return quiet({ ...next, status: 'idle', decisions: [] });
+    case 'UserPromptSubmit':
+      return quiet({ ...next, status: 'working', hasConversation: true, decisions: [] });
+    case 'PostToolUse': {
+      const tasks = applyTask(s.tasks, h);
+      // 端末で回答されたあとの再開だけを拾う。この通知は番の終わりより遅れて届くことがある
+      const resumed = (s.status === 'question' || s.status === 'permission') && !s.decisions.length;
+      return quiet({ ...next, tasks, status: resumed ? 'working' : s.status });
+    }
+    case 'Stop': {
+      const agents = (h.background_tasks ?? []) as { type?: string; status?: string }[];
+      if (agents.some(t => t.type === 'subagent' && t.status === 'running')) return quiet({ ...next, status: 'working', decisions: [] });
+      return remaining(s)?.length ? halt(next, 'reply', 'attention') : halt(next, 'done', 'done');
+    }
+    case 'StopFailure':
+      return halt(next, 'error', 'attention');
+    case 'Interrupt':
+      return halt(next, 'reply', null);
+    default:
+      return quiet(next);
+  }
+}
+
+function applyTask(tasks: TaskItem[] | null, h: HookInput): TaskItem[] | null {
+  const input = h.tool_input ?? {};
+  if (h.tool_name === 'TaskCreate') {
+    const t = h.tool_response?.task;
+    return t?.id ? [...(tasks ?? []).filter(x => x.id !== String(t.id)), { id: String(t.id), subject: String(t.subject ?? input.subject ?? ''), status: 'pending' }] : tasks;
+  }
+  if (h.tool_name === 'TaskUpdate') {
+    if (h.tool_response?.success === false) return tasks;
+    const id = String(input.taskId);
+    if (input.status === 'deleted') return (tasks ?? []).filter(t => t.id !== id);
+    return (tasks ?? []).map(t => (t.id === id ? { ...t, subject: input.subject ?? t.subject, status: input.status ?? t.status } : t));
+  }
+  if (h.tool_name === 'TodoWrite')
+    return ((input.todos ?? []) as { content: string; status: TaskItem['status'] }[]).map((t, i) => ({ id: String(i), subject: t.content, status: t.status }));
+  return tasks;
+}
+
+/** 画面で回答を待つ項目が増減したときの状態 */
+export function applyDecisions(s: Session, decisions: Decision[]): Effect {
+  const status: Status = decisions.some(d => d.kind === 'question') ? 'question' : decisions.length ? 'permission' : 'working';
+  const added = decisions.some(d => !s.decisions.some(x => x.id === d.id));
+  return { session: { ...s, decisions, status, seen: added ? false : s.seen }, sound: added ? 'attention' : null };
+}
+
+export const applyExit = (s: Session): Effect => halt(s, 'error', 'attention');
