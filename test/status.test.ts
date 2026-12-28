@@ -122,3 +122,9 @@ test('作業の名前と状態に文字列でない値が届いても、表示�
   const edit = applyHook(made, hook('PostToolUse', { tool_name: 'TaskUpdate', tool_input: { taskId: '1', subject: { a: 1 }, status: 5 } })).session.tasks;
   expect(edit).toEqual([{ id: '1', subject: '[object Object]', status: 'pending' }]);
 });
+
+test('完了した会話を再開しても完了のまま。別の会話に移ると指示待ちになる', () => {
+  const done: Session = { ...base, status: 'done' };
+  const resume = (session_id: string) => applyHook(done, hook('SessionStart', { source: 'resume', session_id })).session.status;
+  expect([resume(done.claudeSessionId), resume('another')]).toEqual(['done', 'idle']);
+});

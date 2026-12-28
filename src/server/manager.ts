@@ -85,7 +85,7 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
   /** agent からの追加。利用者が開始するまで動かさない */
   addFrom(cardId: string, init: NewSession & { layer?: string[] }): string {
     if (this.#session(cardId).parentId) throw new BoardError('追加されたセッションからは追加できません');
-    const children = Object.values(this.board.sessions).filter(s => s.parentId === cardId), limit = this.board.settings.addLimit;
+    const children = this.#children(cardId), limit = this.board.settings.addLimit;
     if (children.filter(s => s.status !== 'done').length >= limit)
       throw new BoardError(`同時に追加できるのは${limit}件までです。完了したセッションを待つか、不要なものを閉じてください`);
     const { repoId, containerId } = findContainer(this.board, cardId);
@@ -100,6 +100,27 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
     this.#put({ ...this.#session(id), status: 'waiting', seen: false, prompt: init.prompt?.trim() ?? '' });
     this.emit('sound', id, 'attention');
     return id;
+  }
+
+  #children(cardId: string): Session[] { return Object.values(this.board.sessions).filter(s => s.parentId === cardId); }
+
+  listFrom(cardId: string): Pick<Session, 'id' | 'title' | 'status' | 'seen'>[] {
+    return this.#children(cardId).map(({ id, title, status, seen }) => ({ id, title, status, seen }));
+  }
+
+  /** agent からの片付け。自分が追加し、利用者が結果を確認したものだけを閉じる。1つでも外れていれば、どれも閉じない */
+  async closeFrom(cardId: string, ids: string[]): Promise<string[]> {
+    if (!ids.length) throw new BoardError('閉じるセッションの ID を指定してください');
+    const children = this.#children(cardId);
+    const targets = [...new Set(ids)].map(id => {
+      const s = children.find(x => x.id === id);
+      if (!s) throw new BoardError(`「${id}」は、このセッションが追加したものではありません`);
+      if (s.status !== 'done') throw new BoardError(`「${s.title}」は完了していません。1件も閉じていません`);
+      if (!s.seen) throw new BoardError(`「${s.title}」は利用者がまだ確認していません。画面で開いて結果を確かめるよう伝えてください。1件も閉じていません`);
+      return s;
+    });
+    await Promise.all(targets.map(s => this.close(s.id)));
+    return targets.map(s => s.title);
   }
 
   start(ids: string[]): void {
@@ -131,7 +152,7 @@ export class Manager extends EventEmitter<{ board: [Board]; sound: [string, Soun
     const t = new Terminal({ file, args: [...first, ...args], cwd: repo.path, env, cols: 120, rows: 40 });
     this.#terminals.set(id, t);
     this.#started.delete(id);
-    this.#put({ ...this.#session(id), status: 'idle' });
+    this.#put({ ...s, status: s.status === 'done' && s.hasConversation ? 'done' : 'idle' });
     void t.exited.then(() => {
       this.#tokens.delete(token);
       if (this.#terminals.get(id) === t) this.#terminals.delete(id);

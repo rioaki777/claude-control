@@ -283,3 +283,39 @@ test('開始待ちは再起動しても残り、破棄すると消える', async
   await m.close(a);
   expect(m.board.sessions[a]).toBeUndefined();
 });
+
+/** 完了まで進めたセッションを、利用者が確認した状態にする */
+const finish = async (id: string, seen = true) => {
+  await m.hook(id, hook('UserPromptSubmit', { prompt: 'x' }), sig());
+  await m.hook(id, hook('Stop'), sig());
+  if (seen) m.update(b => ({ ...b, sessions: { ...b.sessions, [id]: { ...s(id), seen: true } } }));
+};
+
+test('自分が追加し、利用者が確認した完了だけを閉じられる', async () => {
+  const p = card(), q = card(), a = m.addFrom(p, { title: 'a' }), b = m.addFrom(p, { title: 'b' }), other = m.addFrom(q, { title: 'other' });
+  await finish(a); await finish(other); await finish(p);
+  expect(m.listFrom(p)).toHaveLength(2);
+  expect(m.listFrom(p)).toEqual(expect.arrayContaining([{ id: a, title: 'a', status: 'done', seen: true }, { id: b, title: 'b', status: 'waiting', seen: false }]));
+  await expect(m.closeFrom(p, [])).rejects.toThrow('ID を指定してください');
+  for (const id of [other, p, 'nothing']) await expect(m.closeFrom(p, [a, id])).rejects.toThrow('このセッションが追加したものではありません');
+  await expect(m.closeFrom(p, [a, b])).rejects.toThrow('「b」は完了していません');
+  await finish(b, false);
+  await expect(m.closeFrom(p, [a, b])).rejects.toThrow('「b」は利用者がまだ確認していません');
+  expect([s(a), s(b), s(other)]).not.toContain(undefined);
+  expect(await m.closeFrom(p, [a, a])).toEqual(['a']);
+  expect(m.board.sessions[a]).toBeUndefined();
+});
+
+test('完了は再起動と再開のあとも残り、次の指示で作業中になる', async () => {
+  const p = card(), a = m.addFrom(p, { title: 'a' }), b = m.addFrom(p, { title: 'b' });
+  await finish(a); await finish(b, false);
+  await m.shutdown();
+  m = make();
+  expect(await m.closeFrom(p, [a])).toEqual(['a']);
+  m.open(b);
+  await until(() => m.terminal(b)!.text().includes('FAKE --resume c'));
+  await m.hook(b, hook('SessionStart', { source: 'resume' }), sig());
+  expect(s(b)).toMatchObject({ status: 'done', seen: true });
+  await m.hook(b, hook('UserPromptSubmit', { prompt: 'x' }), sig());
+  await expect(m.closeFrom(p, [b])).rejects.toThrow('完了していません');
+});

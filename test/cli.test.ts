@@ -115,3 +115,17 @@ test('start は Enter で新しい URL を出し、ログインを知らせる',
   await until(() => out.includes('ログインしました'));
   p.kill();
 });
+
+test('list で追加したセッションを表示し、close で閉じる', async () => {
+  expect(await cctl(['list']).done).toMatchObject({ code: 0, out: expect.stringContaining('追加したセッションはありません') });
+  const child = m.addFrom(id, { title: '画面\nの修正' });
+  const set = (x: object) => m.update(b => ({ ...b, sessions: { ...b.sessions, [child]: { ...b.sessions[child]!, ...x } } }));
+  expect((await cctl(['list']).done).out).toBe(`${child}  開始待ち  画面 の修正\n`);
+  set({ status: 'done', seen: false });
+  expect((await cctl(['list']).done).out).toBe(`${child}  完了（利用者が未確認）  画面 の修正\n`);
+  expect(await cctl(['close', child]).done).toMatchObject({ code: 1, out: '', err: expect.stringContaining('まだ確認していません') });
+  set({ seen: true });
+  expect(await cctl(['close', child]).done).toMatchObject({ code: 0, out: expect.stringContaining('閉じました') });
+  expect(m.board.sessions[child]).toBeUndefined();
+  expect(await cctl(['close']).done).toMatchObject({ code: 1, err: expect.stringContaining('ID を指定してください') });
+});

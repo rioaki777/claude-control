@@ -84,11 +84,13 @@ async function execute(m: Manager, c: Command, openLink?: (url: string) => void)
 }
 
 async function agent(m: Manager, route: string, cardId: string, body: any, signal: AbortSignal): Promise<object | null> {
-  // ここに足す処理は、どの agent からでも使える。ほかのセッションを動かすものは置かない
+  // ここに足す処理は、どの agent からでも使える。ほかのセッションを動かすものは置かない。close は、呼び出し元が追加し、利用者が確認した完了だけを閉じる
   if (route === '/agent/hook') return m.hook(cardId, body, signal);
   if (route === '/agent/overview') { m.setOverview(cardId, String(body.purpose ?? ''), String(body.background ?? '')); return {}; }
   if (route === '/agent/remaining') { m.setRemaining(cardId, (body.left as unknown[]).map(String)); return {}; }
   if (route === '/agent/add') return { id: m.addFrom(cardId, body) };
+  if (route === '/agent/list') return { sessions: m.listFrom(cardId) };
+  if (route === '/agent/close') return { titles: await m.closeFrom(cardId, (body.ids as unknown[]).map(String)) };
   throw new HttpError(404);
 }
 

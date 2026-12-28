@@ -1,9 +1,7 @@
 import { needsAttention, remaining } from '../shared/session.ts';
-import type { Board, Layer, Session, Status } from '../shared/types.ts';
+import type { Board, Layer, Session } from '../shared/types.ts';
 
-export const STATUS: Record<Status, string> = {
-  waiting: '開始待ち', idle: '指示待ち', working: '作業中', question: '質問待ち', permission: '許可待ち', reply: '返答待ち', done: '完了', error: 'エラー', stopped: '停止（開くと再開）',
-};
+export { STATUS } from '../shared/session.ts';
 
 /** 見えない文字と、並び順を変える文字を見えるようにする。確かめて押す内容に使う */
 export const reveal = (text: string): string =>

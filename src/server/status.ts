@@ -33,7 +33,8 @@ export function applyHook(s: Session, h: HookInput): Effect {
       if (h.source === 'compact') return quiet(next);
       if (h.source === 'clear')
         Object.assign(next, { purpose: '', background: '', tasks: null, overviewRequested: false, hasConversation: false });
-      return quiet({ ...next, status: 'idle', decisions: [] });
+      // 完了した会話を開き直しただけなら、完了のままにする
+      return quiet({ ...next, status: s.status === 'done' && h.source === 'resume' && h.session_id === s.claudeSessionId ? 'done' : 'idle', decisions: [] });
     case 'UserPromptSubmit':
       // サブエージェントの報告で始まった番では、ほかのサブエージェントが許可を待っていることがある
       if (s.decisions.length && /^\s*<(agent-message|task-notification)/.test(String(h.prompt ?? ''))) return quiet(next);

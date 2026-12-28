@@ -129,8 +129,8 @@ test('状態と残りの表示、止まったカードの強調', async ({ app, 
   await app.show();
   const card = (name: string) => page.getByTestId('card').filter({ hasText: name });
   for (const [name, status, left, on] of [
-    ['3Dセキュア', '質問待ち', '残り2件', true], ['速度改善', '許可待ち', '記録なし', true], ['エラー文言', '作業中', '記録なし', false],
-    ['依存パッケージ', '完了', '残件なし', true], ['閲覧専用', '返答待ち', '残り1件', true], ['文字化け', 'エラー', '記録なし', true], ['共通化', '指示待ち', '記録なし', false],
+    ['3Dセキュア', '質問あり', '残り2件', true], ['速度改善', '許可待ち', '記録なし', true], ['エラー文言', '作業中', '記録なし', false],
+    ['依存パッケージ', '完了', '残件なし', true], ['閲覧専用', '途中で停止', '残り1件', true], ['文字化け', 'エラー', '記録なし', true], ['共通化', '指示待ち', '記録なし', false],
   ] as const) {
     await expect(card(name)).toContainText(status);
     await expect(card(name)).toContainText(left);

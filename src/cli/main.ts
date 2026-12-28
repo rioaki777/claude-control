@@ -3,18 +3,24 @@ import http from 'node:http';
 import { homedir } from 'node:os';
 import path from 'node:path';
 import { parseArgs } from 'node:util';
+import { STATUS } from '../shared/session.ts';
+import type { Session } from '../shared/types.ts';
 
 const USAGE = `使い方:
   cctl start [--port 番号] [--no-open]
       アプリを起動し、画面を開きます。
 
-  次の3つは、アプリが起動したセッションの中で使います。
+  次の5つは、アプリが起動したセッションの中で使います。
   cctl add --title 題 [--purpose 目的] [--background 背景] [--layer 親/子] [--prompt 最初の指示]
       セッションを開始待ちで追加します。利用者が画面で開始すると動きます。--layer を省くと、呼び出したセッションの隣に置きます。
   cctl overview --purpose 目的 [--background 背景・前提]
       このセッションの概要を登録します。
   cctl remaining 残り1 [残り2 …]
-      残っている作業を登録します。なくなったら cctl remaining --none を実行します。`;
+      残っている作業を登録します。なくなったら cctl remaining --none を実行します。
+  cctl list
+      このセッションが追加したセッションの ID、状態、題を表示します。
+  cctl close ID1 [ID2 …]
+      このセッションが追加したセッションを閉じます。完了し、利用者が画面で確認したものだけを閉じられます。`;
 
 const { CCTL_URL: url, CCTL_TOKEN: token } = process.env;
 
@@ -107,6 +113,19 @@ async function main([name, ...args]: string[]): Promise<void> {
     if (!v.none && !positionals.length) throw new Error('残っている作業を指定してください。なければ --none を付けてください');
     await call('/agent/remaining', { left: v.none ? [] : positionals });
     console.log('登録しました');
+    return;
+  }
+  if (name === 'list') {
+    parseArgs({ args });
+    const { sessions } = await call('/agent/list', {}) as { sessions: Pick<Session, 'id' | 'title' | 'status' | 'seen'>[] };
+    for (const s of sessions) console.log(`${s.id}  ${STATUS[s.status]}${s.status === 'done' && !s.seen ? '（利用者が未確認）' : ''}  ${s.title.replace(/\s+/g, ' ')}`);
+    if (!sessions.length) console.log('このセッションが追加したセッションはありません');
+    return;
+  }
+  if (name === 'close') {
+    const { positionals } = parseArgs({ args, allowPositionals: true });
+    const { titles } = await call('/agent/close', { ids: positionals }) as { titles: string[] };
+    console.log(`${titles.map(t => `「${t}」`).join('、')}を閉じました`);
     return;
   }
   if (name === '--help' || name === '-h') return console.log(USAGE);
