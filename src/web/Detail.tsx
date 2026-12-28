@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState, type SubmitEvent } from 'react';
+import { useEffect, useRef, useState, type FocusEvent, type PointerEvent, type SubmitEvent } from 'react';
 import type { Command } from '../shared/protocol.ts';
 import type { Board, Session } from '../shared/types.ts';
 import { send } from './api.ts';
@@ -57,9 +57,30 @@ function Summary({ s, onError }: { s: Session; onError(message: string): void })
   );
 }
 
+type Side = 'info' | 'term';
+const sideOf = (e: EventTarget): Side | null => ((e as Element).closest('.term') ? 'term' : (e as Element).closest('.info') ? 'info' : null);
+
+/** 最後にフォーカスかクリックを受けた側。ボタンを離す前に幅を変えると、クリックが別の場所に当たるため、離すまで待つ */
+function useSide(deciding: boolean) {
+  const [side, setSide] = useState<Side>(deciding ? 'info' : 'term'), pressed = useRef(false), next = useRef<Side | null>(null);
+  useEffect(() => {
+    const up = () => setTimeout(() => { pressed.current = false; if (next.current) setSide(next.current); next.current = null; });
+    addEventListener('pointerup', up, true);
+    addEventListener('pointercancel', up, true);
+    return () => { removeEventListener('pointerup', up, true); removeEventListener('pointercancel', up, true); };
+  }, []);
+  // 答え終わると、フォーカスのあったボタンごと消える
+  useEffect(() => { if (!deciding && !document.activeElement?.closest('.info')) setSide('term'); }, [deciding]);
+  return {
+    'data-side': side,
+    onPointerDownCapture: (e: PointerEvent) => { pressed.current = true; next.current = sideOf(e.target); },
+    onFocusCapture: (e: FocusEvent) => { const to = sideOf(e.target); if (to && pressed.current) next.current = to; else if (to) setSide(to); },
+  };
+}
+
 export function Detail({ board, s, onOpen, onBack }: { board: Board; s: Session; onOpen(id: string): void; onBack(): void }) {
   const [run, setRun] = useState(0), [error, setError] = useState(''), focus = useRef(() => {});
-  const others = allSessions(board).filter(x => x.id !== s.id && isStopped(x)), waiting = s.status === 'waiting' || s.decisions.some(d => !d.released);
+  const others = allSessions(board).filter(x => x.id !== s.id && isStopped(x)), waiting = s.status === 'waiting' || s.decisions.some(d => !d.released), side = useSide(waiting);
 
   // 判断項目があればそこに、なければ端末にフォーカスを置く
   useEffect(() => { if (!waiting || !focusDecision()) focus.current(); }, [run]);
@@ -72,7 +93,7 @@ export function Detail({ board, s, onOpen, onBack }: { board: Board; s: Session;
   }, [s.id, s.status, s.seen]);
 
   return (
-    <main className="detail">
+    <main className="detail" {...side}>
       {others.length > 0 && (
         <nav aria-label="ほかに停止中" className="others">
           <span className="need">ほかに停止中</span>

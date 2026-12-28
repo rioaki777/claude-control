@@ -53,3 +53,25 @@ test.runIf(process.env.CCTL_CHROME)('実際の Chrome: URL を見せずにログ
   }
   expect(dirs()).toEqual([]);
 }, 50000);
+
+test.runIf(process.env.CCTL_CHROME)('実際の Chrome: 開くたびに、設定した拡大率を使う', async () => {
+  const home = mkdtempSync(path.join(tmpdir(), 'cctl-')), seen: number[] = [];
+  const page = http.createServer((q, r) => {
+    const v = new URL(q.url!, 'http://x').searchParams.get('dpr');
+    if (v) seen.push(Number(v));
+    r.setHeader('content-type', 'text/html').end('<script>fetch("/?dpr=" + devicePixelRatio)</script>');
+  });
+  await new Promise<void>(ok => page.listen(0, '127.0.0.1', ok));
+  const url = `http://127.0.0.1:${(page.address() as AddressInfo).port}/`, w = new ChromeWindow(home, url, ['--window-position=-32000,-32000']);
+  try {
+    for (const [i, zoom] of [100, 150, 125].entries()) {
+      await w.open(() => url, zoom);
+      await vi.waitFor(() => { if (seen.length !== i + 1) throw new Error('まだ'); }, { timeout: 10000 });
+    }
+  } finally {
+    await w.close();
+    page.close();
+  }
+  expect(seen[1]! / seen[0]!).toBeCloseTo(1.5, 1);
+  expect(seen[2]! / seen[0]!).toBeCloseTo(1.25, 1);
+}, 50000);

@@ -70,6 +70,16 @@ form > .danger, .confirm .danger { justify-self: start; }
 .title h2 { font-size: 17px; overflow-wrap: anywhere; }
 .info { flex: 0 1 auto; min-height: 0; overflow: auto; padding: 2px 16px 10px; display: grid; gap: 8px; }
 .info > * { max-width: 1000px; }
+/* 幅があれば左右に並べ、使っている側を広くする。端末は桁数が変わらないよう、狭いときも幅を保って右端を隠す */
+@media (min-width: 760px) {
+  .detail:has(> .term) { --narrow: max(20%, 200px); --left: var(--narrow); overflow: clip; display: grid; grid-template: "others others" auto "error error" auto "title term" auto "info term" minmax(0, 1fr) / var(--left) calc(100% - var(--narrow)); }
+  .detail[data-side=info]:has(> .term) { --left: calc(100% - var(--narrow)); }
+  .detail > .others { grid-area: others; max-width: 100vw; }
+  .detail > .offline { grid-area: error; max-width: 100vw; }
+  .detail > .title { grid-area: title; }
+  .detail > .info { grid-area: info; align-content: start; }
+  .detail > .term { grid-area: term; }
+}
 .term { flex: 1 1 0; min-height: 200px; background: #10223a; padding: 8px 0 8px 10px; overflow: hidden; }
 summary { cursor: pointer; font-weight: 600; }
 .summary, .decision { border: 1px solid var(--line); border-radius: 8px; padding: 7px 12px; }
@@ -82,7 +92,7 @@ summary { cursor: pointer; font-weight: 600; }
 .decision pre { margin: 0 0 8px; padding: 8px 10px; background: var(--panel); border-radius: 6px; white-space: pre-wrap; overflow-wrap: anywhere; font: 13px/1.5 Menlo, Consolas, monospace; }
 .option { display: flex; gap: 8px; align-items: baseline; color: var(--ink); font-size: 14px; padding: 5px 8px; border: 1px solid var(--line); border-radius: 6px; margin: 4px 0; white-space: normal; cursor: pointer; }
 .option:has(:checked) { border-color: var(--done); background: var(--done-bg); }
-.option input { width: auto; }
+.option input { width: auto; flex: none; }
 .option small { display: block; color: var(--sub); }
 .free { margin-top: 6px; }
 .ok { color: var(--done); }

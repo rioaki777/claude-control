@@ -49,12 +49,14 @@ export interface Layer { id: string; name: string; collapsed: boolean; layers: L
 export interface Repo extends Layer { path: string }
 
 export type KeyAction = 'overview' | 'nextStopped' | 'toggleFocus';
-export interface Settings { sound: boolean; addLimit: number; keys: Record<KeyAction, string> }
+/** zoom は専用の Chrome の拡大率（%）。画面を開くときに使う */
+export interface Settings { sound: boolean; addLimit: number; zoom: number; keys: Record<KeyAction, string> }
 
 export interface Board { version: 1; repos: Repo[]; sessions: Record<string, Session>; settings: Settings }
 
 export const defaultSettings: Settings = {
   sound: true,
   addLimit: 10,
+  zoom: 100,
   keys: { overview: 'Mod+ArrowUp', nextStopped: 'Mod+J', toggleFocus: 'Mod+ArrowDown' },
 };

@@ -38,9 +38,10 @@ function mergeSettings(now: Settings, patch: Partial<Settings>): Settings {
   const keys = Object.values(s.keys);
   if (typeof s.sound !== 'boolean') throw new BoardError('音の設定が正しくありません');
   if (!Number.isInteger(s.addLimit) || s.addLimit < 1 || s.addLimit > 100) throw new BoardError('追加の上限は1から100までの整数で指定してください');
+  if (!Number.isInteger(s.zoom) || s.zoom < 50 || s.zoom > 300) throw new BoardError('拡大率は50から300までの整数で指定してください');
   if (keys.some(k => typeof k !== 'string' || !/^Mod\+(Shift\+)?[^+\s]+$/.test(k))) throw new BoardError('キーの割り当てが正しくありません');
   if (new Set(keys).size < keys.length) throw new BoardError('同じキーは2つの操作に割り当てられません');
-  return { sound: s.sound, addLimit: s.addLimit, keys: { overview: s.keys.overview, nextStopped: s.keys.nextStopped, toggleFocus: s.keys.toggleFocus } };
+  return { sound: s.sound, addLimit: s.addLimit, zoom: s.zoom, keys: { overview: s.keys.overview, nextStopped: s.keys.nextStopped, toggleFocus: s.keys.toggleFocus } };
 }
 
 function webUrl(text: string): string {

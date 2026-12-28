@@ -91,10 +91,11 @@ test('キーの割り当てと追加の上限を変えると残り、同じキ�
   await expect(page.getByRole('alert')).toContainText('同じキーは2つの操作に割り当てられません');
   await page.getByLabel('全体に戻る').press(`${mod}+k`);
   await page.getByLabel('1つのセッションから同時に追加できる数').fill('5');
+  await page.getByLabel('画面の拡大率').fill('130');
   await page.getByRole('button', { name: '保存する' }).click();
   await expect(page.getByRole('dialog')).toHaveCount(0);
   await page.reload();
-  expect(app.m.board.settings).toMatchObject({ addLimit: 5, keys: { overview: 'Mod+K' } });
+  expect(app.m.board.settings).toMatchObject({ addLimit: 5, zoom: 130, keys: { overview: 'Mod+K' } });
   await page.getByRole('button', { name: /検索/ }).first().click();
   await expect(page.getByRole('heading', { name: '検索' })).toBeVisible();
   await page.keyboard.press(`${mod}+k`);

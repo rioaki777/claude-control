@@ -9,7 +9,9 @@ const NAMES: Record<KeyAction, string> = { overview: '全体に戻る', nextStop
 export function SettingsPanel({ settings, isMac, onClose }: { settings: Settings; isMac: boolean; onClose(): void }) {
   const [keys, setKeys] = useState(settings.keys);
   return (
-    <Shell title="設定" action="保存する" onClose={onClose} submit={f => send({ type: 'settings', settings: { addLimit: Number(f.get('limit')), keys } })}>
+    <Shell title="設定" action="保存する" onClose={onClose} submit={f => send({ type: 'settings', settings: { addLimit: Number(f.get('limit')), zoom: Number(f.get('zoom')), keys } })}>
+      <label>画面の拡大率（%）<input name="zoom" type="number" min={50} max={300} required defaultValue={settings.zoom} /></label>
+      <p className="hint">拡大率は、次に画面を開いたときから使います。cctl start を実行したターミナルで Enter を押すと開き直せます。</p>
       <p className="hint">キーは、欄を選んで {isMac ? '⌘' : 'Ctrl+Alt'} と一緒に押すと変わります。</p>
       {(Object.keys(NAMES) as KeyAction[]).map(a => (
         <label key={a}>{NAMES[a]}

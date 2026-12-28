@@ -112,19 +112,58 @@ test('ほかに停止中の帯から移れ、全体にも戻れる', async ({ ap
   await expect(page.getByTestId('card')).toHaveCount(2);
 });
 
-test('判断項目が4つあっても端末が200px以上見え、項目がなければ残りをすべて使う', async ({ app, page }) => {
+const area = async (page: Page, css: string) => (await page.locator(css).boundingBox())!;
+
+test('左右のうち、フォーカスのある側が8割になる。端末の桁数は変えない', async ({ app, page }) => {
   app.quiet();
-  const id = app.card(app.repo('shop'), '検索の改善'), result = app.ask(id, q(1), q(2), q(3), q(4));
+  const id = app.card(app.repo('shop'), '検索の改善');
+  void app.ask(id, q(1), q(2), q(3), q(4));
   await open(app, page);
-  const box = async () => (await term(page).boundingBox())!;
-  const small = await box();
-  expect(small.height).toBeGreaterThanOrEqual(200);
-  expect(small.y + small.height).toBeLessThanOrEqual(780);
-  app.m.answer(id, app.m.board.sessions[id]!.decisions[0]!.id, { kind: 'terminal' });
+  const info = await area(page, '.info'), term1 = await area(page, '.term');
+  expect(info.width).toBeCloseTo(1180 * 0.8, 0);
+  expect(term1.x).toBeCloseTo(1180 * 0.8, 0);
+  expect(info.y + info.height).toBeLessThanOrEqual(780);
+  await page.keyboard.press(`${process.platform === 'darwin' ? 'Meta' : 'Control+Alt'}+ArrowDown`);
+  await expect.poll(async () => (await area(page, '.info')).width).toBeCloseTo(1180 * 0.2, 0);
+  const term2 = await area(page, '.term');
+  expect(term2.width).toBeCloseTo(1180 * 0.8, 0);
+  expect(term2.width).toBe(term1.width);
+  expect(term2.y).toBe((await area(page, '.title')).y);
+  expect(term2.y + term2.height).toBeCloseTo(780, 0);
+  // 見えている端をクリックしても切り替わる
+  await page.getByText('決めてほしいこと').first().click();
+  await expect.poll(async () => (await area(page, '.info')).width).toBeCloseTo(1180 * 0.8, 0);
+  await page.mouse.click(1100, 500);
+  await expect.poll(async () => (await area(page, '.info')).width).toBeCloseTo(1180 * 0.2, 0);
+  expect(await page.locator('.detail').evaluate(e => e.scrollLeft)).toBe(0);
+});
+
+test('狭い側にある選択肢も、1回のクリックで選べる。答え終わると端末が広がる', async ({ app, page }) => {
+  app.quiet();
+  const id = app.card(app.repo('shop'), '検索の改善');
+  await open(app, page);
+  const result = app.ask(id, q(1));
+  const radio = item(page, 0).getByRole('radio', { name: /案B1/ });
+  await expect(radio).toBeVisible();
+  expect((await area(page, '.info')).width).toBeCloseTo(1180 * 0.2, 0);
+  await item(page, 0).getByText('案B1').click({ delay: 100 });
+  await expect(radio).toBeChecked();
+  await expect.poll(async () => (await area(page, '.info')).width).toBeCloseTo(1180 * 0.8, 0);
+  await page.getByRole('button', { name: '回答を送る' }).click();
   await result;
-  await expect.poll(async () => (await box()).height).toBeGreaterThan(400);
-  const big = await box();
-  expect(big.y + big.height).toBeGreaterThan(760);
+  await expect.poll(async () => (await area(page, '.info')).width).toBeCloseTo(1180 * 0.2, 0);
+});
+
+test('幅が狭ければ上下に並べ、端末を200px以上見せる', async ({ app, page }) => {
+  app.quiet();
+  void app.ask(app.card(app.repo('shop'), '検索の改善'), q(1), q(2), q(3), q(4));
+  await page.setViewportSize({ width: 700, height: 780 });
+  await open(app, page);
+  const term = await area(page, '.term'), info = await area(page, '.info');
+  expect(term.width).toBe(700);
+  expect(term.y).toBeGreaterThanOrEqual(info.y + info.height);
+  expect(term.height).toBeGreaterThanOrEqual(200);
+  expect(term.y + term.height).toBeCloseTo(780, 0);
 });
 
 test('日本語の変換を確定すると、端末に1回だけ届く', async ({ app, page }) => {
@@ -157,12 +196,12 @@ test('全体に戻って開き直しても端末の表示が残る', async ({ ap
   await open(app, page);
   await ready(page);
   await term(page).click();
-  await page.keyboard.type('hello');
+  await page.keyboard.type('o');
   await expect(screen(page)).toContainText('[in "o"]');
   await page.getByRole('button', { name: '全体に戻る' }).click();
   await page.getByRole('button', { name: /検索の改善/ }).first().click();
   await expect(screen(page)).toContainText('[in "o"]');
-  expect((await screen(page).innerText()).match(/\[in "h"\]/g)).toHaveLength(1);
+  expect((await screen(page).innerText()).match(/\[in "o"\]/g)).toHaveLength(1);
 });
 
 test('概要を書き直せる', async ({ app, page }) => {

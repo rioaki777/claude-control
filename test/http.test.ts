@@ -145,6 +145,10 @@ test('設定は範囲を確かめて保存する', async () => {
   expect((await command({ type: 'settings', settings: { sound: false } })).status).toBe(200);
   expect(m.board.settings).toMatchObject({ sound: false, addLimit: 10 });
   expect(await command({ type: 'settings', settings: { addLimit: 0 } })).toMatchObject({ status: 400 });
+  expect((await command({ type: 'settings', settings: { zoom: 150 } })).status).toBe(200);
+  expect(m.board.settings.zoom).toBe(150);
+  for (const zoom of [40, 310, 1.5, '150']) expect(await command({ type: 'settings', settings: { zoom } })).toMatchObject({ status: 400 });
+  expect(m.board.settings.zoom).toBe(150);
 });
 
 test('カードの合言葉では命令を使えず、cookie では agent の経路を使えない', async () => {

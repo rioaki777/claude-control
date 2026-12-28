@@ -20,6 +20,8 @@ test('README の画像', async ({ app, page }) => {
     { header: '定期購入への適用時期', question: '既存の契約にも認証を求めますか？', options });
   void app.permit(ids.speed, 'npm run measure');
   await page.setViewportSize({ width: 1180, height: 980 });
+  await page.getByText('決めてほしいこと').first().click();
+  await page.getByText('決めてほしいこと').first().click();
   await page.waitForTimeout(500);
   await page.screenshot({ path: 'docs/images/detail.png' });
   await page.setViewportSize({ width: 1180, height: 680 });

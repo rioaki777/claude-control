@@ -1,5 +1,5 @@
 import { execFileSync, spawn, type ChildProcess } from 'node:child_process';
-import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync } from 'node:fs';
+import { chmodSync, existsSync, mkdirSync, mkdtempSync, readdirSync, writeFileSync } from 'node:fs';
 import { rm } from 'node:fs/promises';
 import { createRequire } from 'node:module';
 import path from 'node:path';
@@ -97,9 +97,13 @@ export class ChromeWindow {
     }
   }
 
-  async open(url: () => string): Promise<void> {
+  /** zoom は拡大率（%） */
+  async open(url: () => string, zoom = 100): Promise<void> {
     await this.close();
     const dir = mkdtempSync(path.join(this.#home, 'chrome-'));
+    // Chrome は拡大率を、1.2 の何乗かで持つ
+    mkdirSync(path.join(dir, 'Default'));
+    writeFileSync(path.join(dir, 'Default/Preferences'), JSON.stringify({ partition: { default_zoom_level: { x: Math.log(zoom / 100) / Math.log(1.2) } } }));
     const p = spawn(this.#chrome, [...chromeArgs(dir, this.#app), ...this.#extra], { stdio: ['ignore', 'ignore', 'ignore', 'pipe', 'pipe'] });
     const ended = new Promise<void>(ok => p.once('exit', () => ok()).once('error', () => ok())).then(() => this.#discard(dir));
     this.#now = {

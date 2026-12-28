@@ -66,7 +66,7 @@ async function start(args: string[]): Promise<void> {
   const chrome = values['no-open'] ? null : new ChromeWindow(home, server.url);
   const show = async () => {
     if (!chrome) return console.log(`画面（60秒以内に1回だけ使えます）: ${server.issueLogin()}`);
-    await chrome.open(() => server.issueLogin()).catch((e: Error) => { if (!stopping) console.error(e.message); });
+    await chrome.open(() => server.issueLogin(), manager.board.settings.zoom).catch((e: Error) => { if (!stopping) console.error(e.message); });
   };
   console.log(`起動しました。操作できるのは、最後にログインした画面だけです。
 画面を開き直すときは、ここで Enter を押してください。
